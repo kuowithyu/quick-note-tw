@@ -50,7 +50,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: calc(20px + var(--safe-bottom));
+      padding-bottom: calc(96px + var(--safe-bottom));
     }
 
     /* 頂部導覽與搜尋區 */
@@ -93,6 +93,32 @@
       background: var(--accent);
       color: #fff;
       font-weight: 600;
+    }
+
+    /* 右下角浮動新增按鈕（類似 Google Keep） */
+    .fab-btn {
+      position: fixed;
+      right: 20px;
+      bottom: calc(24px + var(--safe-bottom));
+      z-index: 30;
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 30px;
+      font-weight: 300;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 14px rgba(0, 122, 255, 0.35), 0 2px 6px rgba(0, 0, 0, 0.15);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      padding: 0;
+    }
+    .fab-btn:active {
+      transform: scale(0.92);
+      box-shadow: 0 2px 8px rgba(0, 122, 255, 0.3);
     }
 
     .btn-icon {
@@ -489,7 +515,6 @@
       <button class="btn-icon" onclick="exportWord()" title="匯出 Word">Word</button>
       <button class="btn-icon" onclick="document.getElementById('importFile').click()" title="匯入備份">匯入</button>
       <input type="file" id="importFile" accept=".json" style="display:none" onchange="importNotes(event)" />
-      <button class="btn-primary" onclick="openEditor()">＋ 新增</button>
     </div>
   </div>
   <div class="search-box">
@@ -507,6 +532,9 @@
 <div id="tagBar" class="tag-bar" style="display:none"></div>
 
 <main id="noteContainer"></main>
+
+<!-- 右下角浮動新增按鈕 -->
+<button class="fab-btn" onclick="openEditor()" title="新增筆記" aria-label="新增筆記">＋</button>
 
 <!-- 編輯器 -->
 <div id="editorModal" class="modal">
@@ -774,7 +802,7 @@
         ? '封存區目前是空的'
         : currentFolder === 'trash'
           ? '垃圾桶是空的'
-          : '找不到相符的筆記<br><small>試試看其他關鍵字或點擊「＋ 新增」</small>';
+          : '找不到相符的筆記<br><small>試試看其他關鍵字或點擊右下角「＋」新增</small>';
       container.innerHTML = bannerHtml + `<div class="empty-state">${emptyMsg}</div>`;
       return;
     }
