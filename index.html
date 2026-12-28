@@ -67,16 +67,16 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 10px;
+      gap: 8px;
+      margin-bottom: 0;
     }
 
-    .top-bar h1 {
-      margin: 0;
-      font-size: 22px;
-      font-weight: 700;
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
     }
-
-    .actions { display: flex; gap: 8px; }
 
     button {
       font-family: inherit;
@@ -132,11 +132,13 @@
       position: relative;
       display: flex;
       align-items: center;
+      flex: 1;
+      min-width: 0;
     }
 
     .search-box input {
       width: 100%;
-      padding: 10px 36px 10px 14px;
+      padding: 9px 32px 9px 12px;
       border-radius: 10px;
       border: 1px solid var(--border);
       background: var(--surface-2);
@@ -596,8 +598,11 @@
 
 <header>
   <div class="top-bar">
-    <h1>繁中快搜筆記</h1>
-    <div class="actions" style="gap: 4px;">
+    <div class="search-box">
+      <input id="searchInput" type="search" placeholder="搜尋筆記（支援簡繁／異體字）" oninput="onSearchInput()" />
+      <button id="clearSearchBtn" class="clear-btn" onclick="clearSearch()">✕</button>
+    </div>
+    <div class="actions">
       <button class="icon-action" onclick="exportNotes()" title="匯出全部 JSON" aria-label="匯出全部 JSON">
         <svg viewBox="0 0 24 24">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -621,10 +626,6 @@
       </button>
       <input type="file" id="importFile" accept=".json" style="display:none" onchange="importNotes(event)" />
     </div>
-  </div>
-  <div class="search-box">
-    <input id="searchInput" type="search" placeholder="搜尋標題、內文或標籤（支援簡繁／異體字）" oninput="onSearchInput()" />
-    <button id="clearSearchBtn" class="clear-btn" onclick="clearSearch()">✕</button>
   </div>
 </header>
 
