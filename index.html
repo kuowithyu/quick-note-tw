@@ -385,10 +385,50 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: calc(12px + var(--safe-top)) 16px 12px;
+      padding: calc(10px + var(--safe-top)) 12px 10px;
       border-bottom: 1px solid var(--border);
       flex-shrink: 0;
     }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .icon-action {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      background: transparent;
+      transition: background 0.15s ease, color 0.15s ease;
+      flex-shrink: 0;
+    }
+
+    .icon-action:active {
+      background: var(--surface-2);
+    }
+
+    .icon-action svg {
+      width: 20px;
+      height: 20px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .icon-action.primary { color: var(--accent); }
+    .icon-action.danger { color: var(--danger); }
+    .icon-action.active-pin { color: var(--orange); }
+    .icon-action.active-archive { color: var(--accent); }
+    .icon-action.active-pin svg { fill: currentColor; }
 
     .modal-body {
       flex: 1;
@@ -539,13 +579,46 @@
 <!-- 編輯器 -->
 <div id="editorModal" class="modal">
   <div class="modal-header">
-    <button onclick="closeEditor()">返回</button>
-    <div style="display:flex; gap:6px; align-items:center;">
-      <button class="btn-icon" onclick="exportCurrentWord()" title="匯出此篇為 Word">Word</button>
-      <button class="btn-icon" onclick="exportCurrentNoteJson()" title="匯出此篇為 JSON">JSON</button>
-      <button id="modalArchiveBtn" onclick="toggleEditorArchive()" style="color:var(--text-secondary)">📦 封存</button>
-      <button id="modalPinBtn" onclick="toggleEditorPin()" style="color:var(--text-secondary)">📌 釘選</button>
-      <button id="modalDeleteBtn" onclick="deleteCurrentNote()" style="color:var(--danger); display:none;">刪除</button>
+    <button class="icon-action primary" onclick="closeEditor()" title="返回" aria-label="返回">
+      <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+    </button>
+    <div class="header-actions">
+      <button class="icon-action" onclick="exportCurrentWord()" title="匯出 Word" aria-label="匯出 Word">
+        <svg viewBox="0 0 24 24">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <path d="M9 13l1.2 4 1.8-3 1.8 3 1.2-4"></path>
+        </svg>
+      </button>
+      <button class="icon-action" onclick="exportCurrentNoteJson()" title="匯出 JSON" aria-label="匯出 JSON">
+        <svg viewBox="0 0 24 24">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+      </button>
+      <button id="modalArchiveBtn" class="icon-action" onclick="toggleEditorArchive()" title="封存" aria-label="封存">
+        <svg viewBox="0 0 24 24">
+          <polyline points="21 8 21 21 3 21 3 8"></polyline>
+          <rect x="1" y="3" width="22" height="5"></rect>
+          <line x1="10" y1="12" x2="14" y2="12"></line>
+        </svg>
+      </button>
+      <button id="modalPinBtn" class="icon-action" onclick="toggleEditorPin()" title="釘選" aria-label="釘選">
+        <svg viewBox="0 0 24 24">
+          <path d="M12 17v5"></path>
+          <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path>
+        </svg>
+      </button>
+      <button id="modalDeleteBtn" class="icon-action danger" onclick="deleteCurrentNote()" title="刪除" aria-label="刪除" style="display:none;">
+        <svg viewBox="0 0 24 24">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+          <path d="M10 11v6"></path>
+          <path d="M14 11v6"></path>
+          <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+        </svg>
+      </button>
     </div>
   </div>
   <div class="modal-body">
@@ -1179,8 +1252,9 @@
 
   function updateModalPinUI(isPinned) {
     const btn = document.getElementById('modalPinBtn');
-    btn.textContent = isPinned ? '📍 已釘選' : '📌 釘選';
-    btn.style.color = isPinned ? 'var(--orange)' : 'var(--text-secondary)';
+    btn.classList.toggle('active-pin', !!isPinned);
+    btn.title = isPinned ? '取消釘選' : '釘選';
+    btn.setAttribute('aria-label', btn.title);
   }
 
   function updateModalArchiveAndDeleteUI(note) {
@@ -1190,21 +1264,25 @@
     if (note.isDeleted) {
       archiveBtn.style.display = 'none';
       pinBtn.style.display = 'none';
-      deleteBtn.textContent = '永久刪除';
-      deleteBtn.style.display = 'inline-block';
+      deleteBtn.title = '永久刪除';
+      deleteBtn.setAttribute('aria-label', '永久刪除');
+      deleteBtn.style.display = 'inline-flex';
     } else if (note.isArchived) {
-      archiveBtn.textContent = '📤 移出封存';
-      archiveBtn.style.color = 'var(--accent)';
-      archiveBtn.style.display = 'inline-block';
+      archiveBtn.classList.add('active-archive');
+      archiveBtn.title = '移出封存';
+      archiveBtn.setAttribute('aria-label', '移出封存');
+      archiveBtn.style.display = 'inline-flex';
       pinBtn.style.display = 'none';
       deleteBtn.style.display = 'none'; // 封存中隱藏刪除按鈕
     } else {
-      archiveBtn.textContent = '📦 封存';
-      archiveBtn.style.color = 'var(--text-secondary)';
-      archiveBtn.style.display = 'inline-block';
-      pinBtn.style.display = 'inline-block';
-      deleteBtn.textContent = '刪除';
-      deleteBtn.style.display = 'inline-block';
+      archiveBtn.classList.remove('active-archive');
+      archiveBtn.title = '封存';
+      archiveBtn.setAttribute('aria-label', '封存');
+      archiveBtn.style.display = 'inline-flex';
+      pinBtn.style.display = 'inline-flex';
+      deleteBtn.title = '移至垃圾桶';
+      deleteBtn.setAttribute('aria-label', '移至垃圾桶');
+      deleteBtn.style.display = 'inline-flex';
     }
   }
 
