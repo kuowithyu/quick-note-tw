@@ -127,6 +127,51 @@
       display: none;
     }
 
+    /* 資料夾分頁列（筆記 / 封存 / 垃圾桶） */
+    .folder-tabs {
+      display: flex;
+      gap: 6px;
+      padding: 8px 16px 0;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    .folder-tab {
+      flex: 1;
+      text-align: center;
+      padding: 8px 6px;
+      font-size: 14px;
+      font-weight: 600;
+      border-radius: 10px;
+      background: var(--surface);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .folder-tab.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .trash-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(255, 59, 48, 0.1);
+      color: var(--danger);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+    .archive-banner {
+      background: rgba(0, 122, 255, 0.1);
+      color: var(--accent);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+
     /* 標籤篩選列 */
     .tag-bar {
       display: flex;
@@ -453,6 +498,12 @@
   </div>
 </header>
 
+<div class="folder-tabs">
+  <button id="tabNormal" class="folder-tab active" onclick="switchFolder('normal')">📝 筆記</button>
+  <button id="tabArchive" class="folder-tab" onclick="switchFolder('archive')">📦 封存</button>
+  <button id="tabTrash" class="folder-tab" onclick="switchFolder('trash')">🗑️ 垃圾桶</button>
+</div>
+
 <div id="tagBar" class="tag-bar" style="display:none"></div>
 
 <main id="noteContainer"></main>
@@ -464,6 +515,7 @@
     <div style="display:flex; gap:6px; align-items:center;">
       <button class="btn-icon" onclick="exportCurrentWord()" title="匯出此篇為 Word">Word</button>
       <button class="btn-icon" onclick="exportCurrentNoteJson()" title="匯出此篇為 JSON">JSON</button>
+      <button id="modalArchiveBtn" onclick="toggleEditorArchive()" style="color:var(--text-secondary)">📦 封存</button>
       <button id="modalPinBtn" onclick="toggleEditorPin()" style="color:var(--text-secondary)">📌 釘選</button>
       <button id="modalDeleteBtn" onclick="deleteCurrentNote()" style="color:var(--danger); display:none;">刪除</button>
     </div>
@@ -621,6 +673,7 @@
     }
   ];
   let selectedTag = null;
+  let currentFolder = 'normal'; // 'normal' | 'archive' | 'trash'
   let searchQuery = '';
   let editingId = null;
   let vditorInstance = null;
@@ -655,13 +708,38 @@
     onSearchInput();
   }
 
+  function switchFolder(folder) {
+    currentFolder = folder;
+    document.getElementById('tabNormal').classList.toggle('active', folder === 'normal');
+    document.getElementById('tabArchive').classList.toggle('active', folder === 'archive');
+    document.getElementById('tabTrash').classList.toggle('active', folder === 'trash');
+    selectedTag = null;
+    render();
+  }
+
   function render() {
+    // 計算各資料夾數量
+    const normalCount = notes.filter(n => !n.isDeleted && !n.isArchived).length;
+    const archiveCount = notes.filter(n => !n.isDeleted && n.isArchived).length;
+    const trashCount = notes.filter(n => n.isDeleted).length;
+
+    document.getElementById('tabNormal').textContent = `📝 筆記 (${normalCount})`;
+    document.getElementById('tabArchive').textContent = `📦 封存 (${archiveCount})`;
+    document.getElementById('tabTrash').textContent = `🗑️ 垃圾桶 (${trashCount})`;
+
+    // 篩選目前資料夾內的筆記
+    const folderNotes = notes.filter(n => {
+      if (currentFolder === 'trash') return !!n.isDeleted;
+      if (currentFolder === 'archive') return !n.isDeleted && !!n.isArchived;
+      return !n.isDeleted && !n.isArchived;
+    });
+
     const tagSet = new Set();
-    notes.forEach(n => (n.tags || []).forEach(t => tagSet.add(t)));
+    folderNotes.forEach(n => (n.tags || []).forEach(t => tagSet.add(t)));
     const allTags = Array.from(tagSet).sort();
     const tagBar = document.getElementById('tagBar');
 
-    if (allTags.length) {
+    if (allTags.length && currentFolder !== 'trash') {
       tagBar.style.display = 'flex';
       tagBar.innerHTML = `<button class="chip ${selectedTag === null ? 'active' : ''}" onclick="selectTag(null)">全部</button>` +
         allTags.map(t => `<button class="chip ${selectedTag === t ? 'active' : ''}" onclick="selectTag('${escapeHtml(t).replace(/'/g, "\\'")}')">#${escapeHtml(t)}</button>`).join('');
@@ -671,7 +749,7 @@
     }
 
     const keywords = getKeywords();
-    const filtered = notes
+    const filtered = folderNotes
       .filter(n => {
         if (selectedTag && !(n.tags || []).includes(selectedTag)) return false;
         if (!keywords.length) return true;
@@ -684,36 +762,69 @@
     const unpinned = filtered.filter(n => !n.isPinned);
     const container = document.getElementById('noteContainer');
 
+    let bannerHtml = '';
+    if (currentFolder === 'archive') {
+      bannerHtml = `<div class="archive-banner">🔒 封存區內的筆記受保護，無法直接刪除；如需刪除請先「移出封存」。</div>`;
+    } else if (currentFolder === 'trash' && trashCount > 0) {
+      bannerHtml = `<div class="trash-banner"><span>垃圾桶內的筆記可還原，或永久刪除。</span><button onclick="emptyTrash()" style="color:var(--danger);font-weight:600;padding:4px 8px;">清空垃圾桶</button></div>`;
+    }
+
     if (!filtered.length) {
-      container.innerHTML = `<div class="empty-state">找不到相符的筆記<br><small>試試看其他關鍵字或點擊「＋ 新增」</small></div>`;
+      const emptyMsg = currentFolder === 'archive'
+        ? '封存區目前是空的'
+        : currentFolder === 'trash'
+          ? '垃圾桶是空的'
+          : '找不到相符的筆記<br><small>試試看其他關鍵字或點擊「＋ 新增」</small>';
+      container.innerHTML = bannerHtml + `<div class="empty-state">${emptyMsg}</div>`;
       return;
     }
 
-    const renderCards = list => list.map(n => `
-      <div class="note-card" onclick="openEditor('${n.id}')">
-        <div class="note-card-header">
-          <div class="note-title">
-            ${n.isPinned ? '<span class="pin-badge">📌</span>' : ''}${highlightText(n.title || '未命名筆記', keywords)}
-          </div>
-          <div class="card-actions" onclick="event.stopPropagation()">
-            <button onclick="togglePin('${n.id}')" title="${n.isPinned ? '取消釘選' : '釘選'}">${n.isPinned ? '📍' : '📌'}</button>
-            <button onclick="deleteNote('${n.id}')" title="刪除" style="color:var(--danger)">🗑</button>
-          </div>
-        </div>
-        <div class="note-snippet">${highlightText(makeSnippet(n.content, keywords), keywords)}</div>
-        <div class="note-meta">
-          <span>${formatDate(n.updatedAt)}</span>
-          ${(n.tags || []).slice(0, 4).map(t => `<span class="note-tag">#${escapeHtml(t)}</span>`).join('')}
-        </div>
-      </div>
-    `).join('');
+    const renderCards = list => list.map(n => {
+      let actionsHtml = '';
+      if (currentFolder === 'trash') {
+        actionsHtml = `
+          <button onclick="restoreNote('${n.id}')" title="還原" style="color:var(--accent)">↩️ 還原</button>
+          <button onclick="deleteNotePermanently('${n.id}')" title="永久刪除" style="color:var(--danger)">✕</button>
+        `;
+      } else if (currentFolder === 'archive') {
+        actionsHtml = `
+          <button onclick="toggleArchive('${n.id}')" title="移出封存" style="color:var(--accent)">📤 移出</button>
+        `;
+      } else {
+        actionsHtml = `
+          <button onclick="togglePin('${n.id}')" title="${n.isPinned ? '取消釘選' : '釘選'}">${n.isPinned ? '📍' : '📌'}</button>
+          <button onclick="toggleArchive('${n.id}')" title="封存">📦</button>
+          <button onclick="deleteNote('${n.id}')" title="移至垃圾桶" style="color:var(--danger)">🗑</button>
+        `;
+      }
 
-    let html = '';
-    if (pinned.length) {
+      return `
+        <div class="note-card" onclick="openEditor('${n.id}')">
+          <div class="note-card-header">
+            <div class="note-title">
+              ${n.isPinned ? '<span class="pin-badge">📌</span>' : ''}${highlightText(n.title || '未命名筆記', keywords)}
+            </div>
+            <div class="card-actions" onclick="event.stopPropagation()">
+              ${actionsHtml}
+            </div>
+          </div>
+          <div class="note-snippet">${highlightText(makeSnippet(n.content, keywords), keywords)}</div>
+          <div class="note-meta">
+            <span>${formatDate(n.updatedAt)}</span>
+            ${(n.tags || []).slice(0, 4).map(t => `<span class="note-tag">#${escapeHtml(t)}</span>`).join('')}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    let html = bannerHtml;
+    if (currentFolder === 'normal' && pinned.length) {
       html += `<div class="section-title">已釘選</div><div class="note-list">${renderCards(pinned)}</div>`;
-    }
-    if (unpinned.length) {
-      html += `${pinned.length ? '<div class="section-title">所有筆記</div>' : ''}<div class="note-list">${renderCards(unpinned)}</div>`;
+      if (unpinned.length) {
+        html += `<div class="section-title">所有筆記</div><div class="note-list">${renderCards(unpinned)}</div>`;
+      }
+    } else {
+      html += `<div class="note-list">${renderCards(filtered)}</div>`;
     }
     container.innerHTML = html;
   }
@@ -725,15 +836,60 @@
 
   function togglePin(id) {
     const note = notes.find(n => n.id === id);
-    if (!note) return;
+    if (!note || note.isDeleted || note.isArchived) return;
     note.isPinned = !note.isPinned;
     saveToStorage();
     render();
   }
 
+  // 封存 / 移出封存
+  function toggleArchive(id) {
+    const note = notes.find(n => n.id === id);
+    if (!note || note.isDeleted) return;
+    note.isArchived = !note.isArchived;
+    if (note.isArchived) note.isPinned = false;
+    saveToStorage();
+    render();
+  }
+
+  // 移至垃圾桶（封存內的筆記會被擋下）
   function deleteNote(id) {
-    if (!confirm('確定要刪除這則筆記嗎？')) return;
+    const note = notes.find(n => n.id === id);
+    if (!note) return;
+    if (note.isArchived) {
+      alert('此筆記已封存，無法直接刪除。\n請先將它「移出封存」後再刪除。');
+      return;
+    }
+    if (!confirm('要將這則筆記移到「垃圾桶」嗎？\n（誤刪可隨時從垃圾桶還原）')) return;
+    note.isDeleted = true;
+    note.isPinned = false;
+    note.deletedAt = Date.now();
+    saveToStorage();
+    render();
+  }
+
+  // 從垃圾桶還原
+  function restoreNote(id) {
+    const note = notes.find(n => n.id === id);
+    if (!note) return;
+    note.isDeleted = false;
+    delete note.deletedAt;
+    saveToStorage();
+    render();
+  }
+
+  // 永久刪除單則
+  function deleteNotePermanently(id) {
+    if (!confirm('確定要「永久刪除」這則筆記嗎？\n刪除後將無法復原！')) return;
     notes = notes.filter(n => n.id !== id);
+    saveToStorage();
+    render();
+  }
+
+  // 清空垃圾桶
+  function emptyTrash() {
+    if (!confirm('確定要清空垃圾桶嗎？\n裡面的所有筆記都會被永久刪除，無法復原！')) return;
+    notes = notes.filter(n => !n.isDeleted);
     saveToStorage();
     render();
   }
@@ -791,12 +947,15 @@
 
   function openEditor(id = null) {
     if (!id) {
+      if (currentFolder === 'trash') switchFolder('normal');
       const newNote = {
         id: Date.now().toString(),
         title: '',
         content: '',
         tags: selectedTag ? [selectedTag] : [],
         isPinned: false,
+        isArchived: currentFolder === 'archive',
+        isDeleted: false,
         updatedAt: Date.now()
       };
       notes.unshift(newNote);
@@ -808,8 +967,8 @@
 
     const note = notes.find(n => n.id === editingId);
     document.getElementById('editTitle').value = note.title;
-    document.getElementById('modalDeleteBtn').style.display = 'inline-block';
     updateModalPinUI(note.isPinned);
+    updateModalArchiveAndDeleteUI(note);
     renderEditorTags(note.tags || []);
     document.getElementById('editorModal').classList.add('open');
 
@@ -956,7 +1115,7 @@
         note.content = document.getElementById('fallbackTextarea').value;
       }
 
-      if (!note.title.trim() && !note.content.trim()) {
+      if (!note.isArchived && !note.title.trim() && !note.content.trim()) {
         notes = notes.filter(n => n.id !== editingId);
       }
       saveToStorage();
@@ -984,7 +1143,7 @@
 
   function toggleEditorPin() {
     const note = notes.find(n => n.id === editingId);
-    if (!note) return;
+    if (!note || note.isDeleted || note.isArchived) return;
     note.isPinned = !note.isPinned;
     updateModalPinUI(note.isPinned);
     saveToStorage();
@@ -996,11 +1155,60 @@
     btn.style.color = isPinned ? 'var(--orange)' : 'var(--text-secondary)';
   }
 
+  function updateModalArchiveAndDeleteUI(note) {
+    const archiveBtn = document.getElementById('modalArchiveBtn');
+    const deleteBtn = document.getElementById('modalDeleteBtn');
+    const pinBtn = document.getElementById('modalPinBtn');
+    if (note.isDeleted) {
+      archiveBtn.style.display = 'none';
+      pinBtn.style.display = 'none';
+      deleteBtn.textContent = '永久刪除';
+      deleteBtn.style.display = 'inline-block';
+    } else if (note.isArchived) {
+      archiveBtn.textContent = '📤 移出封存';
+      archiveBtn.style.color = 'var(--accent)';
+      archiveBtn.style.display = 'inline-block';
+      pinBtn.style.display = 'none';
+      deleteBtn.style.display = 'none'; // 封存中隱藏刪除按鈕
+    } else {
+      archiveBtn.textContent = '📦 封存';
+      archiveBtn.style.color = 'var(--text-secondary)';
+      archiveBtn.style.display = 'inline-block';
+      pinBtn.style.display = 'inline-block';
+      deleteBtn.textContent = '刪除';
+      deleteBtn.style.display = 'inline-block';
+    }
+  }
+
+  function toggleEditorArchive() {
+    const note = notes.find(n => n.id === editingId);
+    if (!note || note.isDeleted) return;
+    note.isArchived = !note.isArchived;
+    if (note.isArchived) note.isPinned = false;
+    updateModalPinUI(note.isPinned);
+    updateModalArchiveAndDeleteUI(note);
+    saveToStorage();
+  }
+
   function deleteCurrentNote() {
-    if (!confirm('確定要刪除這則筆記嗎？')) return;
-    notes = notes.filter(n => n.id !== editingId);
+    const note = notes.find(n => n.id === editingId);
+    if (!note) return;
+    if (note.isArchived) {
+      alert('此筆記已封存，無法直接刪除。\n請先將它「移出封存」後再刪除。');
+      return;
+    }
+    if (note.isDeleted) {
+      if (!confirm('確定要「永久刪除」這則筆記嗎？刪除後將無法復原！')) return;
+      notes = notes.filter(n => n.id !== editingId);
+    } else {
+      if (!confirm('要將這則筆記移到「垃圾桶」嗎？\n（誤刪可隨時從垃圾桶還原）')) return;
+      note.isDeleted = true;
+      note.isPinned = false;
+      note.deletedAt = Date.now();
+    }
     saveToStorage();
     editingId = null;
+    clearInNoteSearch();
     document.getElementById('editorModal').classList.remove('open');
     render();
   }
@@ -1044,12 +1252,13 @@
 
   // 匯出所有筆記為 Word 檔案（.doc）
   function exportWord() {
-    if (!notes.length) {
+    const exportableNotes = notes.filter(n => !n.isDeleted);
+    if (!exportableNotes.length) {
       alert('目前沒有筆記可以匯出。');
       return;
     }
 
-    const bodyHtml = notes.map(n => {
+    const bodyHtml = exportableNotes.map(n => {
       const title = escapeHtml(n.title || '未命名筆記');
       const dateStr = formatDate(n.updatedAt);
       const tagsStr = (n.tags || []).length ? `標籤：${(n.tags || []).map(t => '#' + escapeHtml(t)).join(' ')}` : '';
@@ -1059,7 +1268,7 @@
 
       return `
         <div style="margin-bottom:24px; padding-bottom:16px; border-bottom:1px solid #ccc;">
-          <h2 style="margin:0 0 6px; color:#1c1c1e;">${n.isPinned ? '📌 ' : ''}${title}</h2>
+          <h2 style="margin:0 0 6px; color:#1c1c1e;">${n.isPinned ? '📌 ' : ''}${n.isArchived ? '📦 ' : ''}${title}</h2>
           <p style="margin:0 0 12px; font-size:10pt; color:#666;">
             更新時間：${dateStr}${tagsStr ? ' ｜ ' + tagsStr : ''}
           </p>
