@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="繁中快搜筆記" />
+  <title>繁中快搜筆記</title>
+  <style>
+    :root {
+      --bg: #f2f2f7;
+      --surface: #ffffff;
+      --surface-2: #f8f8fa;
+      --text: #1c1c1e;
+      --text-secondary: #6e6e73;
+      --border: #e5e5ea;
+      --accent: #007aff;
+      --orange: #ff9500;
+      --danger: #ff3b30;
+      --highlight-bg: #ffeb3b;
+      --highlight-text: #111111;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000;
+        --surface: #1c1c1e;
+        --surface-2: #2c2c2e;
+        --text: #f2f2f7;
+        --text-secondary: #98989f;
+        --border: #38383a;
+        --accent: #0a84ff;
+        --highlight-bg: #facc15;
+        --highlight-text: #000000;
+      }
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: calc(20px + var(--safe-bottom));
+    }
+
+    /* 頂部導覽與搜尋區 */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: calc(12px + var(--safe-top)) 16px 10px;
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .top-bar h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .actions { display: flex; gap: 8px; }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: var(--accent);
+      font-size: 15px;
+      padding: 6px 10px;
+      border-radius: 8px;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .btn-icon {
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 13px;
+      padding: 6px 10px;
+    }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-box input {
+      width: 100%;
+      padding: 10px 36px 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 16px;
+      outline: none;
+    }
+
+    .search-box .clear-btn {
+      position: absolute;
+      right: 6px;
+      color: var(--text-secondary);
+      font-size: 18px;
+      display: none;
+    }
+
+    /* 標籤篩選列 */
+    .tag-bar {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 10px 16px 2px;
+      scrollbar-width: none;
+    }
+    .tag-bar::-webkit-scrollbar { display: none; }
+
+    .chip {
+      flex-shrink: 0;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .chip.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* 筆記列表 */
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 8px 16px;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin: 14px 4px 6px;
+    }
+
+    .note-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .note-card {
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 14px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .note-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .note-title {
+      font-size: 17px;
+      font-weight: 600;
+      line-height: 1.3;
+      word-break: break-word;
+    }
+
+    .pin-badge {
+      color: var(--orange);
+      margin-right: 4px;
+    }
+
+    .card-actions {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .card-actions button {
+      padding: 4px 6px;
+      font-size: 14px;
+      border-radius: 6px;
+      background: var(--surface-2);
+    }
+
+    .note-snippet {
+      font-size: 14px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+
+    .note-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .note-tag {
+      background: rgba(0, 122, 255, 0.12);
+      color: var(--accent);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+    }
+
+    mark {
+      background: var(--highlight-bg);
+      color: var(--highlight-text);
+      padding: 0 2px;
+      border-radius: 3px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--text-secondary);
+    }
+
+    /* 編輯器彈窗 */
+    .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: var(--surface);
+      display: none;
+      flex-direction: column;
+    }
+    .modal.open { display: flex; }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: calc(12px + var(--safe-top)) 16px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 12px 16px;
+      overflow-y: auto;
+      gap: 10px;
+      max-width: 760px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .title-input {
+      font-size: 22px;
+      font-weight: 700;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      width: 100%;
+    }
+
+    .tag-editor {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tag-editor input {
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 14px;
+      min-width: 140px;
+      flex: 1;
+    }
+
+    .edit-tag-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(0, 122, 255, 0.12);
+      color: var(--accent);
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 13px;
+    }
+
+    .edit-tag-chip span {
+      cursor: pointer;
+      font-weight: bold;
+      color: var(--text-secondary);
+    }
+
+    .content-input {
+      flex: 1;
+      min-height: 280px;
+      font-size: 16px;
+      line-height: 1.6;
+      border: none;
+      outline: none;
+      resize: none;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="top-bar">
+    <h1>繁中快搜筆記</h1>
+    <div class="actions">
+      <button class="btn-icon" onclick="exportNotes()" title="備份匯出">匯出</button>
+      <button class="btn-icon" onclick="document.getElementById('importFile').click()" title="匯入備份">匯入</button>
+      <input type="file" id="importFile" accept=".json" style="display:none" onchange="importNotes(event)" />
+      <button class="btn-primary" onclick="openEditor()">＋ 新增</button>
+    </div>
+  </div>
+  <div class="search-box">
+    <input id="searchInput" type="search" placeholder="搜尋標題、內文或標籤（支援簡繁／異體字）" oninput="onSearchInput()" />
+    <button id="clearSearchBtn" class="clear-btn" onclick="clearSearch()">✕</button>
+  </div>
+</header>
+
+<div id="tagBar" class="tag-bar" style="display:none"></div>
+
+<main id="noteContainer"></main>
+
+<!-- 編輯器 -->
+<div id="editorModal" class="modal">
+  <div class="modal-header">
+    <button onclick="closeEditor()">返回</button>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <button id="modalPinBtn" onclick="toggleEditorPin()" style="color:var(--text-secondary)">📌 釘選</button>
+      <button id="modalDeleteBtn" onclick="deleteCurrentNote()" style="color:var(--danger); display:none;">刪除</button>
+    </div>
+  </div>
+  <div class="modal-body">
+    <input id="editTitle" class="title-input" placeholder="標題" oninput="autoSave()" />
+    <div class="tag-editor" id="editorTagsContainer">
+      <input id="newTagInput" placeholder="輸入標籤後按 Enter（例如：工作）" onkeydown="handleTagKeydown(event)" />
+    </div>
+    <textarea id="editContent" class="content-input" placeholder="開始輸入筆記內容..." oninput="autoSave()"></textarea>
+  </div>
+</div>
+
+<script>
+  const STORAGE_KEY = 'quick_note_tw_v1';
+
+  // 常見簡繁與異體字正規化對照表（維持逐字 1:1 對應，確保黃色高亮精準對位）
+  const CHAR_MAP = {
+    '臺':'台','為':'為','爲':'為','裏':'裡','里':'裡','著':'著','着':'著',
+    '羣':'群','衞':'衛','衆':'眾','敎':'教','啓':'啟','峯':'峰','綫':'線',
+    '牀':'床','麪':'麵','温':'溫','黄':'黃','説':'說','户':'戶','内':'內','歳':'歲',
+    // 常見簡體轉繁體對照
+    '台':'台','湾':'灣','国':'國','学':'學','书':'書','写':'寫','笔记':'筆',
+    '记':'記','语':'語','体':'體','繁':'繁','简':'簡','搜':'搜','寻':'尋',
+    '标':'標','签':'籤','题':'題','关':'關','键':'鍵','词':'詞','电':'電',
+    '脑':'腦','机':'機','软':'軟','件':'件','网':'網','络':'絡','页':'頁',
+    '面':'面','点':'點','开':'開','发':'發','现':'現','实':'實','际':'際',
+    '时':'時','间':'間','经':'經','济':'濟','医':'醫','药':'藥','铁':'鐵',
+    '车':'車','飞':'飛','馆':'館','饭':'飯','菜':'菜','买':'買','卖':'賣',
+    '钱':'錢','银行':'銀','话':'話','说':'說','听':'聽','见':'見','觉':'覺',
+    '得':'得','过':'過','进':'進','出':'出','回':'回','来':'來','去':'去',
+    '个':'個','们':'們','这':'這','那':'那','哪':'哪','么':'麼','什':'什',
+    '为':'為','从':'從','对':'對','给':'給','让':'讓','把':'把','被':'被',
+    '欢':'歡','迎':'迎','谢':'謝','请':'請','问':'問','兴':'興','业':'業',
+    '务':'務','资':'資','料':'料','数':'數','据':'據','云':'雲','储':'儲',
+    '存':'存','删':'刪','编':'編','辑':'輯','设':'設','置':'置','历':'歷',
+    '史':'史','报':'報','表':'表','图':'圖','片':'片','视':'視','频':'頻',
+    '音':'音','乐':'樂','爱':'愛','亲':'親','朋':'朋','友':'友','家':'家',
+    '长':'長','师':'師','生':'生','总':'總','经':'經','理':'理','会':'會',
+    '议':'議','项':'項','目':'目','计':'計','划':'劃','检':'檢','查':'查',
+    '认':'認','识':'識','选':'選','择':'擇','错':'錯','误':'誤','确':'確',
+    '定':'定','续':'續','结':'結','果':'果','东':'東','西':'西','南':'南','北':'北',
+    '门':'門','窗':'窗','马':'馬','鱼':'魚','鸟':'鳥','龙':'龍','凤':'鳳',
+    '风':'風','雨':'雨','雪':'雪','阳':'陽','阴':'陰','热':'熱','冷':'冷',
+    '万':'萬','亿':'億','两':'兩','几':'幾','号':'號','岁':'歲','钟':'鐘',
+    '练':'練','习':'習','测':'測','试':'試','验':'驗','证':'證','明':'明',
+    '换':'換','转':'轉','变':'變','动':'動','态':'態','级':'級','组':'組',
+    '织':'織','系':'系','统':'統','环':'環','境':'境','保':'保','护':'護'
+  };
+
+  function normalizeText(str) {
+    let out = '';
+    for (const ch of str) {
+      out += (CHAR_MAP[ch] || ch).toLowerCase();
+    }
+    return out;
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, m => ({
+      '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+    }[m]));
+  }
+
+  // 簡繁／異體字互通高亮
+  function highlightText(original, keywords) {
+    if (!keywords.length || !original) return escapeHtml(original);
+    const chars = Array.from(original);
+    const normChars = chars.map(ch => (CHAR_MAP[ch] || ch).toLowerCase());
+    const marks = new Array(chars.length).fill(false);
+
+    for (const kw of keywords) {
+      const kwChars = Array.from(normalizeText(kw));
+      if (!kwChars.length) continue;
+      for (let i = 0; i <= normChars.length - kwChars.length; i++) {
+        let matched = true;
+        for (let j = 0; j < kwChars.length; j++) {
+          if (normChars[i + j] !== kwChars[j]) { matched = false; break; }
+        }
+        if (matched) {
+          for (let j = 0; j < kwChars.length; j++) marks[i + j] = true;
+        }
+      }
+    }
+
+    let html = '';
+    let inMark = false;
+    for (let i = 0; i < chars.length; i++) {
+      if (marks[i] && !inMark) { html += '<mark>'; inMark = true; }
+      if (!marks[i] && inMark) { html += '</mark>'; inMark = false; }
+      html += escapeHtml(chars[i]);
+    }
+    if (inMark) html += '</mark>';
+    return html;
+  }
+
+  function makeSnippet(content, keywords) {
+    const clean = (content || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '（無內文）';
+    if (!keywords.length) return clean;
+
+    const normClean = normalizeText(clean);
+    let firstIdx = -1;
+    for (const kw of keywords) {
+      const idx = normClean.indexOf(normalizeText(kw));
+      if (idx !== -1 && (firstIdx === -1 || idx < firstIdx)) firstIdx = idx;
+    }
+    if (firstIdx === -1) return clean;
+
+    const chars = Array.from(clean);
+    const start = Math.max(0, firstIdx - 16);
+    const end = Math.min(chars.length, firstIdx + 44);
+    return (start > 0 ? '...' : '') + chars.slice(start, end).join('') + (end < chars.length ? '...' : '');
+  }
+
+  // 資料狀態
+  let notes = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || [
+    {
+      id: Date.now().toString(),
+      title: '歡迎使用繁中快搜筆記',
+      content: '試試看在上方搜尋「台灣」或「台湾」，你會發現「臺灣」也會自動高亮標示！右上角可以匯出 JSON 備份，也支援標籤分類與置頂釘選。',
+      tags: ['使用說明'],
+      isPinned: true,
+      updatedAt: Date.now()
+    }
+  ];
+  let selectedTag = null;
+  let searchQuery = '';
+  let editingId = null;
+
+  function saveToStorage() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+  }
+
+  function formatDate(ts) {
+    const d = new Date(ts);
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function getKeywords() {
+    return searchQuery.trim().split(/\s+/).filter(Boolean);
+  }
+
+  function onSearchInput() {
+    searchQuery = document.getElementById('searchInput').value;
+    document.getElementById('clearSearchBtn').style.display = searchQuery ? 'block' : 'none';
+    render();
+  }
+
+  function clearSearch() {
+    document.getElementById('searchInput').value = '';
+    onSearchInput();
+  }
+
+  function render() {
+    // 1. 標籤篩選列
+    const tagSet = new Set();
+    notes.forEach(n => (n.tags || []).forEach(t => tagSet.add(t)));
+    const allTags = Array.from(tagSet).sort();
+    const tagBar = document.getElementById('tagBar');
+
+    if (allTags.length) {
+      tagBar.style.display = 'flex';
+      tagBar.innerHTML = `<button class="chip ${selectedTag === null ? 'active' : ''}" onclick="selectTag(null)">全部</button>` +
+        allTags.map(t => `<button class="chip ${selectedTag === t ? 'active' : ''}" onclick="selectTag('${escapeHtml(t).replace(/'/g, "\\'")}')">#${escapeHtml(t)}</button>`).join('');
+    } else {
+      tagBar.style.display = 'none';
+      selectedTag = null;
+    }
+
+    // 2. 篩選與搜尋
+    const keywords = getKeywords();
+    const filtered = notes
+      .filter(n => {
+        if (selectedTag && !(n.tags || []).includes(selectedTag)) return false;
+        if (!keywords.length) return true;
+        const combined = normalizeText(`${n.title}\n${n.content}\n${(n.tags || []).join(' ')}`);
+        return keywords.every(kw => combined.includes(normalizeText(kw)));
+      })
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+
+    const pinned = filtered.filter(n => n.isPinned);
+    const unpinned = filtered.filter(n => !n.isPinned);
+    const container = document.getElementById('noteContainer');
+
+    if (!filtered.length) {
+      container.innerHTML = `<div class="empty-state">找不到相符的筆記<br><small>試試看其他關鍵字或點擊「＋ 新增」</small></div>`;
+      return;
+    }
+
+    const renderCards = list => list.map(n => `
+      <div class="note-card" onclick="openEditor('${n.id}')">
+        <div class="note-card-header">
+          <div class="note-title">
+            ${n.isPinned ? '<span class="pin-badge">📌</span>' : ''}${highlightText(n.title || '未命名筆記', keywords)}
+          </div>
+          <div class="card-actions" onclick="event.stopPropagation()">
+            <button onclick="togglePin('${n.id}')" title="${n.isPinned ? '取消釘選' : '釘選'}">${n.isPinned ? '📍' : '📌'}</button>
+            <button onclick="deleteNote('${n.id}')" title="刪除" style="color:var(--danger)">🗑</button>
+          </div>
+        </div>
+        <div class="note-snippet">${highlightText(makeSnippet(n.content, keywords), keywords)}</div>
+        <div class="note-meta">
+          <span>${formatDate(n.updatedAt)}</span>
+          ${(n.tags || []).slice(0, 4).map(t => `<span class="note-tag">#${escapeHtml(t)}</span>`).join('')}
+        </div>
+      </div>
+    `).join('');
+
+    let html = '';
+    if (pinned.length) {
+      html += `<div class="section-title">已釘選</div><div class="note-list">${renderCards(pinned)}</div>`;
+    }
+    if (unpinned.length) {
+      html += `${pinned.length ? '<div class="section-title">所有筆記</div>' : ''}<div class="note-list">${renderCards(unpinned)}</div>`;
+    }
+    container.innerHTML = html;
+  }
+
+  function selectTag(tag) {
+    selectedTag = selectedTag === tag ? null : tag;
+    render();
+  }
+
+  function togglePin(id) {
+    const note = notes.find(n => n.id === id);
+    if (!note) return;
+    note.isPinned = !note.isPinned;
+    saveToStorage();
+    render();
+  }
+
+  function deleteNote(id) {
+    if (!confirm('確定要刪除這則筆記嗎？')) return;
+    notes = notes.filter(n => n.id !== id);
+    saveToStorage();
+    render();
+  }
+
+  // 編輯器操作
+  function openEditor(id = null) {
+    if (!id) {
+      const newNote = {
+        id: Date.now().toString(),
+        title: '',
+        content: '',
+        tags: selectedTag ? [selectedTag] : [],
+        isPinned: false,
+        updatedAt: Date.now()
+      };
+      notes.unshift(newNote);
+      editingId = newNote.id;
+      saveToStorage();
+    } else {
+      editingId = id;
+    }
+
+    const note = notes.find(n => n.id === editingId);
+    document.getElementById('editTitle').value = note.title;
+    document.getElementById('editContent').value = note.content;
+    document.getElementById('modalDeleteBtn').style.display = 'inline-block';
+    updateModalPinUI(note.isPinned);
+    renderEditorTags(note.tags || []);
+    document.getElementById('editorModal').classList.add('open');
+  }
+
+  function closeEditor() {
+    // 若為全新空白筆記則自動清除
+    const note = notes.find(n => n.id === editingId);
+    if (note && !note.title.trim() && !note.content.trim()) {
+      notes = notes.filter(n => n.id !== editingId);
+      saveToStorage();
+    }
+    editingId = null;
+    document.getElementById('editorModal').classList.remove('open');
+    render();
+  }
+
+  function autoSave() {
+    const note = notes.find(n => n.id === editingId);
+    if (!note) return;
+    note.title = document.getElementById('editTitle').value;
+    note.content = document.getElementById('editContent').value;
+    note.updatedAt = Date.now();
+    saveToStorage();
+  }
+
+  function toggleEditorPin() {
+    const note = notes.find(n => n.id === editingId);
+    if (!note) return;
+    note.isPinned = !note.isPinned;
+    updateModalPinUI(note.isPinned);
+    saveToStorage();
+  }
+
+  function updateModalPinUI(isPinned) {
+    const btn = document.getElementById('modalPinBtn');
+    btn.textContent = isPinned ? '📍 已釘選' : '📌 釘選';
+    btn.style.color = isPinned ? 'var(--orange)' : 'var(--text-secondary)';
+  }
+
+  function deleteCurrentNote() {
+    if (!confirm('確定要刪除這則筆記嗎？')) return;
+    notes = notes.filter(n => n.id !== editingId);
+    saveToStorage();
+    editingId = null;
+    document.getElementById('editorModal').classList.remove('open');
+    render();
+  }
+
+  function renderEditorTags(tags) {
+    const container = document.getElementById('editorTagsContainer');
+    const input = document.getElementById('newTagInput');
+    container.querySelectorAll('.edit-tag-chip').forEach(el => el.remove());
+    tags.forEach(tag => {
+      const chip = document.createElement('span');
+      chip.className = 'edit-tag-chip';
+      chip.innerHTML = `#${escapeHtml(tag)} <span onclick="removeTag('${escapeHtml(tag).replace(/'/g, "\\'")}')">×</span>`;
+      container.insertBefore(chip, input);
+    });
+  }
+
+  function handleTagKeydown(e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const input = e.target;
+      const val = input.value.trim();
+      const note = notes.find(n => n.id === editingId);
+      if (val && note && !(note.tags || []).includes(val)) {
+        note.tags = [...(note.tags || []), val];
+        note.updatedAt = Date.now();
+        saveToStorage();
+        renderEditorTags(note.tags);
+      }
+      input.value = '';
+    }
+  }
+
+  function removeTag(tag) {
+    const note = notes.find(n => n.id === editingId);
+    if (!note) return;
+    note.tags = (note.tags || []).filter(t => t !== tag);
+    note.updatedAt = Date.now();
+    saveToStorage();
+    renderEditorTags(note.tags);
+  }
+
+  // 匯出／匯入 JSON 備份（方便 Windows 與 iPhone 之間搬移資料）
+  function exportNotes() {
+    const blob = new Blob([JSON.stringify(notes, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `繁中快搜筆記備份_${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+  }
+
+  function importNotes(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const imported = JSON.parse(reader.result);
+        if (Array.isArray(imported)) {
+          notes = imported;
+          saveToStorage();
+          render();
+          alert(`成功匯入 ${notes.length} 則筆記！`);
+        }
+      } catch {
+        alert('檔案格式錯誤，請選擇正確的 JSON 備份檔。');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  }
+
+  render();
+</script>
+</body>
+</html>
