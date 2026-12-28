@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="繁中快搜筆記" />
-  <title>繁中快搜筆記</title>
+  <meta name="apple-mobile-web-app-title" content="記不可失" />
+  <title>記不可失</title>
 
   <!-- Vditor 即時渲染 Markdown 編輯器（類似 Typora / Notion） -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vditor@3.10.7/dist/index.css" />
@@ -849,7 +849,7 @@
   let notes = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || [
     {
       id: Date.now().toString(),
-      title: '歡迎使用繁中快搜筆記（Typora 即時渲染版）',
+      title: '歡迎使用記不可失（Typora 即時渲染版）',
       content: '### 試試直接打字變樣式\n- 輸入 `# ` 加空白 → **自動變大標題**\n- 輸入 `**文字**` → **自動變粗體**\n- 輸入 `- [ ] ` → 自動變待辦核取方塊\n\n| 項目 | 支援 |\n| :--- | :--- |\n| 簡繁異體快搜 | ✅ |\n| 原地即時渲染 | ✅ |\n\n> 記得偶爾用右上角「匯出」備份 `.json` 檔。',
       tags: ['使用說明'],
       isPinned: true,
@@ -1480,13 +1480,13 @@
             xmlns="http://www.w3.org/TR/REC-html40">
       <head>
         <meta charset="utf-8">
-        <title>繁中快搜筆記匯出</title>
+        <title>記不可失匯出</title>
         <style>
           body { font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; color: #1c1c1e; }
         </style>
       </head>
       <body>
-        <h1 style="border-bottom:2px solid #007aff; padding-bottom:6px;">繁中快搜筆記彙整</h1>
+        <h1 style="border-bottom:2px solid #007aff; padding-bottom:6px;">記不可失彙整</h1>
         ${bodyHtml}
       </body>
       </html>
@@ -1496,14 +1496,14 @@
     const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `繁中快搜筆記_${new Date().toISOString().slice(0,10)}.doc`;
+    a.download = `記不可失_${new Date().toISOString().slice(0,10)}.doc`;
     a.click();
   }
   function exportNotes() {
     const blob = new Blob([JSON.stringify(notes, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `繁中快搜筆記備份_${new Date().toISOString().slice(0,10)}.json`;
+    a.download = `記不可失備份_${new Date().toISOString().slice(0,10)}.json`;
     a.click();
   }
 // 取得目前正在編輯的單篇筆記（並確保同步最新內容）
