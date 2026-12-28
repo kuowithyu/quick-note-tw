@@ -7,6 +7,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="繁中快搜筆記" />
   <title>繁中快搜筆記</title>
+
+  <!-- 完整 Markdown 解析套件（marked.js）與 XSS 安全過濾（DOMPurify） -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+
   <style>
     :root {
       --bg: #f2f2f7;
@@ -20,6 +25,7 @@
       --danger: #ff3b30;
       --highlight-bg: #ffeb3b;
       --highlight-text: #111111;
+      --code-bg: #f0f0f5;
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
     }
@@ -35,6 +41,7 @@
         --accent: #0a84ff;
         --highlight-bg: #facc15;
         --highlight-text: #000000;
+        --code-bg: #2c2c2e;
       }
     }
 
@@ -330,7 +337,7 @@
 
     .content-input {
       flex: 1;
-      min-height: 280px;
+      min-height: 300px;
       font-size: 16px;
       line-height: 1.6;
       border: none;
@@ -339,6 +346,81 @@
       background: transparent;
       color: var(--text);
       font-family: inherit;
+    }
+
+    /* Markdown 預覽樣式 */
+    .markdown-preview {
+      flex: 1;
+      font-size: 16px;
+      line-height: 1.7;
+      color: var(--text);
+      padding-bottom: 40px;
+      word-break: break-word;
+    }
+    .markdown-preview h1,
+    .markdown-preview h2,
+    .markdown-preview h3 {
+      margin: 1em 0 0.4em;
+      line-height: 1.3;
+    }
+    .markdown-preview h1 { font-size: 1.6em; border-bottom: 1px solid var(--border); padding-bottom: 0.25em; }
+    .markdown-preview h2 { font-size: 1.35em; border-bottom: 1px solid var(--border); padding-bottom: 0.2em; }
+    .markdown-preview h3 { font-size: 1.15em; }
+    .markdown-preview p { margin: 0.6em 0; }
+    .markdown-preview ul, .markdown-preview ol { padding-left: 1.5em; margin: 0.5em 0; }
+    .markdown-preview blockquote {
+      margin: 0.8em 0;
+      padding: 0.4em 1em;
+      border-left: 4px solid var(--accent);
+      background: var(--surface-2);
+      color: var(--text-secondary);
+      border-radius: 0 8px 8px 0;
+    }
+    .markdown-preview code {
+      background: var(--code-bg);
+      padding: 2px 5px;
+      border-radius: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9em;
+    }
+    .markdown-preview pre {
+      background: var(--code-bg);
+      padding: 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+    }
+    .markdown-preview pre code {
+      background: none;
+      padding: 0;
+    }
+    .markdown-preview table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0.8em 0;
+      display: block;
+      overflow-x: auto;
+    }
+    .markdown-preview th, .markdown-preview td {
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      text-align: left;
+    }
+    .markdown-preview th {
+      background: var(--surface-2);
+      font-weight: 600;
+    }
+    .markdown-preview a {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+    .markdown-preview img {
+      max-width: 100%;
+      border-radius: 8px;
+    }
+    .markdown-preview hr {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 1.2em 0;
     }
   </style>
 </head>
@@ -368,7 +450,8 @@
 <div id="editorModal" class="modal">
   <div class="modal-header">
     <button onclick="closeEditor()">返回</button>
-    <div style="display:flex; gap:8px; align-items:center;">
+    <div style="display:flex; gap:6px; align-items:center;">
+      <button id="modeToggleBtn" class="btn-icon" onclick="togglePreviewMode()">👁 預覽</button>
       <button id="modalPinBtn" onclick="toggleEditorPin()" style="color:var(--text-secondary)">📌 釘選</button>
       <button id="modalDeleteBtn" onclick="deleteCurrentNote()" style="color:var(--danger); display:none;">刪除</button>
     </div>
@@ -378,27 +461,32 @@
     <div class="tag-editor" id="editorTagsContainer">
       <input id="newTagInput" placeholder="輸入標籤後按 Enter（例如：工作）" onkeydown="handleTagKeydown(event)" />
     </div>
-    <textarea id="editContent" class="content-input" placeholder="開始輸入筆記內容..." oninput="autoSave()"></textarea>
+    <textarea id="editContent" class="content-input" placeholder="開始輸入筆記內容（支援完整 Markdown 語法）..." oninput="autoSave()"></textarea>
+    <div id="markdownPreview" class="markdown-preview" style="display:none;"></div>
   </div>
 </div>
 
 <script>
   const STORAGE_KEY = 'quick_note_tw_v1';
 
+  // 設定 marked.js 啟用換行與 GFM（表格、刪除線、核取方塊）
+  if (typeof marked !== 'undefined') {
+    marked.setOptions({ gfm: true, breaks: true });
+  }
+
   // 常見簡繁與異體字正規化對照表（維持逐字 1:1 對應，確保黃色高亮精準對位）
   const CHAR_MAP = {
     '臺':'台','為':'為','爲':'為','裏':'裡','里':'裡','著':'著','着':'著',
     '羣':'群','衞':'衛','衆':'眾','敎':'教','啓':'啟','峯':'峰','綫':'線',
     '牀':'床','麪':'麵','温':'溫','黄':'黃','説':'說','户':'戶','内':'內','歳':'歲',
-    // 常見簡體轉繁體對照
-    '台':'台','湾':'灣','国':'國','学':'學','书':'書','写':'寫','笔记':'筆',
+    '台':'台','湾':'灣','国':'國','学':'學','书':'書','写':'寫',
     '记':'記','语':'語','体':'體','繁':'繁','简':'簡','搜':'搜','寻':'尋',
     '标':'標','签':'籤','题':'題','关':'關','键':'鍵','词':'詞','电':'電',
     '脑':'腦','机':'機','软':'軟','件':'件','网':'網','络':'絡','页':'頁',
     '面':'面','点':'點','开':'開','发':'發','现':'現','实':'實','际':'際',
     '时':'時','间':'間','经':'經','济':'濟','医':'醫','药':'藥','铁':'鐵',
     '车':'車','飞':'飛','馆':'館','饭':'飯','菜':'菜','买':'買','卖':'賣',
-    '钱':'錢','银行':'銀','话':'話','说':'說','听':'聽','见':'見','觉':'覺',
+    '钱':'錢','话':'話','说':'說','听':'聽','见':'見','觉':'覺',
     '得':'得','过':'過','进':'進','出':'出','回':'回','来':'來','去':'去',
     '个':'個','们':'們','这':'這','那':'那','哪':'哪','么':'麼','什':'什',
     '为':'為','从':'從','对':'對','给':'給','让':'讓','把':'把','被':'被',
@@ -407,7 +495,7 @@
     '存':'存','删':'刪','编':'編','辑':'輯','设':'設','置':'置','历':'歷',
     '史':'史','报':'報','表':'表','图':'圖','片':'片','视':'視','频':'頻',
     '音':'音','乐':'樂','爱':'愛','亲':'親','朋':'朋','友':'友','家':'家',
-    '长':'長','师':'師','生':'生','总':'總','经':'經','理':'理','会':'會',
+    '长':'長','师':'師','生':'生','总':'總','理':'理','会':'會',
     '议':'議','项':'項','目':'目','计':'計','划':'劃','检':'檢','查':'查',
     '认':'認','识':'識','选':'選','择':'擇','错':'錯','误':'誤','确':'確',
     '定':'定','续':'續','结':'結','果':'果','东':'東','西':'西','南':'南','北':'北',
@@ -433,7 +521,6 @@
     }[m]));
   }
 
-  // 簡繁／異體字互通高亮
   function highlightText(original, keywords) {
     if (!keywords.length || !original) return escapeHtml(original);
     const chars = Array.from(original);
@@ -488,8 +575,8 @@
   let notes = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || [
     {
       id: Date.now().toString(),
-      title: '歡迎使用繁中快搜筆記',
-      content: '試試看在上方搜尋「台灣」或「台湾」，你會發現「臺灣」也會自動高亮標示！右上角可以匯出 JSON 備份，也支援標籤分類與置頂釘選。',
+      title: '歡迎使用繁中快搜筆記（已支援 Markdown）',
+      content: '### 功能特色\n- **簡繁／異體字快搜**：搜「台灣」或「台湾」，「臺灣」也會自動高亮！\n- **完整 Markdown**：點右上角「👁 預覽」可查看排版效果。\n\n| 項目 | 支援 |\n| :--- | :--- |\n| 表格與程式碼 | ✅ |\n| 標籤與置頂 | ✅ |\n\n> 記得偶爾用右上角「匯出」備份 `.json` 檔。',
       tags: ['使用說明'],
       isPinned: true,
       updatedAt: Date.now()
@@ -498,6 +585,7 @@
   let selectedTag = null;
   let searchQuery = '';
   let editingId = null;
+  let isPreviewMode = false;
 
   function saveToStorage() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
@@ -525,7 +613,6 @@
   }
 
   function render() {
-    // 1. 標籤篩選列
     const tagSet = new Set();
     notes.forEach(n => (n.tags || []).forEach(t => tagSet.add(t)));
     const allTags = Array.from(tagSet).sort();
@@ -540,7 +627,6 @@
       selectedTag = null;
     }
 
-    // 2. 篩選與搜尋
     const keywords = getKeywords();
     const filtered = notes
       .filter(n => {
@@ -609,7 +695,34 @@
     render();
   }
 
-  // 編輯器操作
+  // 編輯器與 Markdown 預覽切換
+  function togglePreviewMode() {
+    isPreviewMode = !isPreviewMode;
+    applyPreviewUI();
+  }
+
+  function applyPreviewUI() {
+    const textarea = document.getElementById('editContent');
+    const preview = document.getElementById('markdownPreview');
+    const btn = document.getElementById('modeToggleBtn');
+
+    if (isPreviewMode) {
+      const raw = textarea.value || '';
+      if (typeof marked !== 'undefined' && typeof DOMPurify !== 'undefined') {
+        preview.innerHTML = DOMPurify.sanitize(marked.parse(raw));
+      } else {
+        preview.innerHTML = `<pre style="white-space:pre-wrap;font-family:inherit;">${escapeHtml(raw)}</pre><small style="color:var(--text-secondary)">（目前無法載入 Markdown 套件，已暫時以純文字顯示）</small>`;
+      }
+      textarea.style.display = 'none';
+      preview.style.display = 'block';
+      btn.textContent = '✏️ 編輯';
+    } else {
+      textarea.style.display = 'block';
+      preview.style.display = 'none';
+      btn.textContent = '👁 預覽';
+    }
+  }
+
   function openEditor(id = null) {
     if (!id) {
       const newNote = {
@@ -623,8 +736,10 @@
       notes.unshift(newNote);
       editingId = newNote.id;
       saveToStorage();
+      isPreviewMode = false;
     } else {
       editingId = id;
+      isPreviewMode = false;
     }
 
     const note = notes.find(n => n.id === editingId);
@@ -633,17 +748,18 @@
     document.getElementById('modalDeleteBtn').style.display = 'inline-block';
     updateModalPinUI(note.isPinned);
     renderEditorTags(note.tags || []);
+    applyPreviewUI();
     document.getElementById('editorModal').classList.add('open');
   }
 
   function closeEditor() {
-    // 若為全新空白筆記則自動清除
     const note = notes.find(n => n.id === editingId);
     if (note && !note.title.trim() && !note.content.trim()) {
       notes = notes.filter(n => n.id !== editingId);
       saveToStorage();
     }
     editingId = null;
+    isPreviewMode = false;
     document.getElementById('editorModal').classList.remove('open');
     render();
   }
@@ -676,6 +792,7 @@
     notes = notes.filter(n => n.id !== editingId);
     saveToStorage();
     editingId = null;
+    isPreviewMode = false;
     document.getElementById('editorModal').classList.remove('open');
     render();
   }
@@ -717,7 +834,6 @@
     renderEditorTags(note.tags);
   }
 
-  // 匯出／匯入 JSON 備份（方便 Windows 與 iPhone 之間搬移資料）
   function exportNotes() {
     const blob = new Blob([JSON.stringify(notes, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
