@@ -398,6 +398,7 @@
     <h1>繁中快搜筆記</h1>
     <div class="actions">
       <button class="btn-icon" onclick="exportNotes()" title="備份匯出">匯出</button>
+      <button class="btn-icon" onclick="exportWord()" title="匯出 Word">Word</button>
       <button class="btn-icon" onclick="document.getElementById('importFile').click()" title="匯入備份">匯入</button>
       <input type="file" id="importFile" accept=".json" style="display:none" onchange="importNotes(event)" />
       <button class="btn-primary" onclick="openEditor()">＋ 新增</button>
@@ -858,6 +859,57 @@
     renderEditorTags(note.tags);
   }
 
+  // 匯出所有筆記為 Word 檔案（.doc）
+  function exportWord() {
+    if (!notes.length) {
+      alert('目前沒有筆記可以匯出。');
+      return;
+    }
+
+    const bodyHtml = notes.map(n => {
+      const title = escapeHtml(n.title || '未命名筆記');
+      const dateStr = formatDate(n.updatedAt);
+      const tagsStr = (n.tags || []).length ? `標籤：${(n.tags || []).map(t => '#' + escapeHtml(t)).join(' ')}` : '';
+      const rawContent = n.content || '';
+      // 若有載入 Vditor 或純文字，直接轉成易讀段落（保留換行）
+      const contentHtml = escapeHtml(rawContent).replace(/\n/g, '<br>');
+
+      return `
+        <div style="margin-bottom:24px; padding-bottom:16px; border-bottom:1px solid #ccc;">
+          <h2 style="margin:0 0 6px; color:#1c1c1e;">${n.isPinned ? '📌 ' : ''}${title}</h2>
+          <p style="margin:0 0 12px; font-size:10pt; color:#666;">
+            更新時間：${dateStr}${tagsStr ? ' ｜ ' + tagsStr : ''}
+          </p>
+          <div style="font-size:11pt; line-height:1.6;">${contentHtml}</div>
+        </div>
+      `;
+    }).join('');
+
+    const docHtml = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office"
+            xmlns:w="urn:schemas-microsoft-com:office:word"
+            xmlns="http://www.w3.org/TR/REC-html40">
+      <head>
+        <meta charset="utf-8">
+        <title>繁中快搜筆記匯出</title>
+        <style>
+          body { font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; color: #1c1c1e; }
+        </style>
+      </head>
+      <body>
+        <h1 style="border-bottom:2px solid #007aff; padding-bottom:6px;">繁中快搜筆記彙整</h1>
+        ${bodyHtml}
+      </body>
+      </html>
+    `;
+
+    // 加上 BOM (\ufeff) 確保 Word 開啟繁體中文不會亂碼
+    const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `繁中快搜筆記_${new Date().toISOString().slice(0,10)}.doc`;
+    a.click();
+  }
   function exportNotes() {
     const blob = new Blob([JSON.stringify(notes, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
