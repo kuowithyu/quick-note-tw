@@ -256,6 +256,49 @@
       color: var(--text-secondary);
     }
 
+    /* 單篇內文搜尋列與高亮 */
+    .in-note-search {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+    .in-note-search input {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 14px;
+      min-width: 0;
+    }
+    .in-note-search .match-count {
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .in-note-search button {
+      padding: 2px 6px;
+      font-size: 13px;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+    }
+    mark.in-note-mark {
+      background: var(--highlight-bg);
+      color: var(--highlight-text);
+      padding: 0 2px;
+      border-radius: 3px;
+    }
+    mark.in-note-mark.active {
+      background: var(--orange);
+      color: #fff;
+    }
     /* 編輯器彈窗 */
     .modal {
       position: fixed;
@@ -765,7 +808,137 @@
     setupVditor(note.content || '');
   }
 
+  // === 單篇內文搜尋與高亮功能 ===
+  let inNoteMarks = [];
+  let inNoteCurrentIdx = -1;
+
+  function getVditorEditableRoot() {
+    return document.querySelector('#vditor .vditor-ir pre.vditor-reset') ||
+           document.querySelector('#vditor .vditor-wysiwyg pre.vditor-reset');
+  }
+
+  function clearInNoteHighlights() {
+    const root = getVditorEditableRoot();
+    if (!root) return;
+    const marks = root.querySelectorAll('mark.in-note-mark');
+    marks.forEach(mark => {
+      const parent = mark.parentNode;
+      if (parent) {
+        parent.replaceChild(document.createTextNode(mark.textContent), mark);
+        parent.normalize();
+      }
+    });
+    inNoteMarks = [];
+    inNoteCurrentIdx = -1;
+  }
+
+  function runInNoteSearch() {
+    clearInNoteHighlights();
+    const input = document.getElementById('inNoteSearchInput');
+    const countEl = document.getElementById('inNoteMatchCount');
+    const rawKw = (input.value || '').trim();
+
+    if (!rawKw) {
+      countEl.textContent = '';
+      return;
+    }
+
+    const root = getVditorEditableRoot();
+    if (!root) {
+      countEl.textContent = '';
+      return;
+    }
+
+    const normKw = normalizeText(rawKw);
+    const kwLen = Array.from(normKw).length;
+    if (!kwLen) {
+      countEl.textContent = '';
+      return;
+    }
+
+    // 收集所有文字節點（避開標記本身）
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    const textNodes = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeValue && node.nodeValue.length > 0) {
+        textNodes.push(node);
+      }
+    }
+
+    // 逐節點比對正規化關鍵字並包上 <mark class="in-note-mark">
+    textNodes.forEach(textNode => {
+      const text = textNode.nodeValue;
+      const chars = Array.from(text);
+      const normChars = chars.map(ch => (CHAR_MAP[ch] || ch).toLowerCase());
+      const normKwChars = Array.from(normKw);
+
+      const matches = [];
+      for (let i = 0; i <= normChars.length - normKwChars.length; i++) {
+        let ok = true;
+        for (let j = 0; j < normKwChars.length; j++) {
+          if (normChars[i + j] !== normKwChars[j]) { ok = false; break; }
+        }
+        if (ok) {
+          matches.push([i, i + normKwChars.length]);
+          i += normKwChars.length - 1;
+        }
+      }
+
+      if (!matches.length) return;
+
+      const frag = document.createDocumentFragment();
+      let lastPos = 0;
+      matches.forEach(([start, end]) => {
+        if (start > lastPos) {
+          frag.appendChild(document.createTextNode(chars.slice(lastPos, start).join('')));
+        }
+        const mark = document.createElement('mark');
+        mark.className = 'in-note-mark';
+        mark.textContent = chars.slice(start, end).join('');
+        frag.appendChild(mark);
+        inNoteMarks.push(mark);
+        lastPos = end;
+      });
+      if (lastPos < chars.length) {
+        frag.appendChild(document.createTextNode(chars.slice(lastPos).join('')));
+      }
+      textNode.parentNode.replaceChild(frag, textNode);
+    });
+
+    if (inNoteMarks.length > 0) {
+      inNoteCurrentIdx = 0;
+      updateActiveInNoteMatch();
+    } else {
+      countEl.textContent = '0 / 0';
+    }
+  }
+
+  function updateActiveInNoteMatch() {
+    const countEl = document.getElementById('inNoteMatchCount');
+    if (!inNoteMarks.length) {
+      countEl.textContent = '0 / 0';
+      return;
+    }
+    inNoteMarks.forEach((m, i) => m.classList.toggle('active', i === inNoteCurrentIdx));
+    const current = inNoteMarks[inNoteCurrentIdx];
+    current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    countEl.textContent = `${inNoteCurrentIdx + 1} / ${inNoteMarks.length}`;
+  }
+
+  function navigateInNoteMatch(delta) {
+    if (!inNoteMarks.length) return;
+    inNoteCurrentIdx = (inNoteCurrentIdx + delta + inNoteMarks.length) % inNoteMarks.length;
+    updateActiveInNoteMatch();
+  }
+
+  function clearInNoteSearch() {
+    document.getElementById('inNoteSearchInput').value = '';
+    document.getElementById('inNoteMatchCount').textContent = '';
+    clearInNoteHighlights();
+  }
   function closeEditor() {
+    clearInNoteSearch();
     const note = notes.find(n => n.id === editingId);
     if (note) {
       // 關閉前再同步一次最新內容
