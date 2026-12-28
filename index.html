@@ -335,6 +335,33 @@
       color: var(--text-secondary);
     }
 
+    /* Markdown 快捷工具列 */
+    .md-toolbar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 4px 0 8px;
+      border-bottom: 1px solid var(--border);
+      scrollbar-width: none;
+    }
+    .md-toolbar::-webkit-scrollbar { display: none; }
+
+    .md-toolbar button {
+      flex-shrink: 0;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+    }
+    .md-toolbar button:active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
     .content-input {
       flex: 1;
       min-height: 300px;
@@ -461,7 +488,23 @@
     <div class="tag-editor" id="editorTagsContainer">
       <input id="newTagInput" placeholder="輸入標籤後按 Enter（例如：工作）" onkeydown="handleTagKeydown(event)" />
     </div>
-    <textarea id="editContent" class="content-input" placeholder="開始輸入筆記內容（支援完整 Markdown 語法）..." oninput="autoSave()"></textarea>
+
+    <!-- Markdown 快捷工具列 -->
+    <div class="md-toolbar" id="mdToolbar">
+      <button type="button" onclick="insertMD('h1')">H1</button>
+      <button type="button" onclick="insertMD('h2')">H2</button>
+      <button type="button" onclick="insertMD('bold')"><b>B</b> 粗體</button>
+      <button type="button" onclick="insertMD('italic')"><i>I</i> 斜體</button>
+      <button type="button" onclick="insertMD('strike')"><s>S</s> 刪除線</button>
+      <button type="button" onclick="insertMD('ul')">• 清單</button>
+      <button type="button" onclick="insertMD('todo')">☑ 待辦</button>
+      <button type="button" onclick="insertMD('quote')">❝ 引用</button>
+      <button type="button" onclick="insertMD('code')">&lt;/&gt; 程式碼</button>
+      <button type="button" onclick="insertMD('hr')">— 分隔線</button>
+      <button type="button" onclick="insertMD('table')">⊞ 表格</button>
+    </div>
+
+    <textarea id="editContent" class="content-input" placeholder="開始輸入筆記內容（可用上方工具列插入 Markdown）..." oninput="autoSave()"></textarea>
     <div id="markdownPreview" class="markdown-preview" style="display:none;"></div>
   </div>
 </div>
@@ -576,7 +619,7 @@
     {
       id: Date.now().toString(),
       title: '歡迎使用繁中快搜筆記（已支援 Markdown）',
-      content: '### 功能特色\n- **簡繁／異體字快搜**：搜「台灣」或「台湾」，「臺灣」也會自動高亮！\n- **完整 Markdown**：點右上角「👁 預覽」可查看排版效果。\n\n| 項目 | 支援 |\n| :--- | :--- |\n| 表格與程式碼 | ✅ |\n| 標籤與置頂 | ✅ |\n\n> 記得偶爾用右上角「匯出」備份 `.json` 檔。',
+      content: '### 功能特色\n- **簡繁／異體字快搜**：搜「台灣」或「台湾」，「臺灣」也會自動高亮！\n- **完整 Markdown**：編輯時可直接點上方工具列插入語法，點右上角「👁 預覽」查看排版效果。\n\n| 項目 | 支援 |\n| :--- | :--- |\n| 表格與程式碼 | ✅ |\n| 標籤與置頂 | ✅ |\n\n> 記得偶爾用右上角「匯出」備份 `.json` 檔。',
       tags: ['使用說明'],
       isPinned: true,
       updatedAt: Date.now()
@@ -693,6 +736,46 @@
     notes = notes.filter(n => n.id !== id);
     saveToStorage();
     render();
+  }
+
+  // 插入 Markdown 快捷語法
+  function insertMD(type) {
+    if (isPreviewMode) {
+      isPreviewMode = false;
+      applyPreviewUI();
+    }
+    const ta = document.getElementById('editContent');
+    const start = ta.selectionStart ?? ta.value.length;
+    const end = ta.selectionEnd ?? ta.value.length;
+    const selected = ta.value.substring(start, end);
+
+    const templates = {
+      h1:     { text: `# ${selected || '大標題'}`, offset: 2 },
+      h2:     { text: `## ${selected || '中標題'}`, offset: 3 },
+      bold:   { text: `**${selected || '粗體文字'}**`, offset: 2 },
+      italic: { text: `*${selected || '斜體文字'}*`, offset: 1 },
+      strike: { text: `~~${selected || '刪除線文字'}~~`, offset: 2 },
+      ul:     { text: `- ${selected || '清單項目'}`, offset: 2 },
+      todo:   { text: `- [ ] ${selected || '待辦事項'}`, offset: 6 },
+      quote:  { text: `> ${selected || '引用文字'}`, offset: 2 },
+      code:   { text: selected.includes('\n') ? `\`\`\`\n${selected}\n\`\`\`` : `\`${selected || '程式碼'}\``, offset: selected.includes('\n') ? 4 : 1 },
+      hr:     { text: `\n---\n`, offset: 5 },
+      table:  { text: `\n| 欄位1 | 欄位2 |\n| :--- | :--- |\n| 內容1 | 內容2 |\n`, offset: 3 }
+    };
+
+    const tpl = templates[type];
+    if (!tpl) return;
+
+    const before = ta.value.substring(0, start);
+    const after = ta.value.substring(end);
+    const needNewline = ['h1', 'h2', 'ul', 'todo', 'quote'].includes(type) && before.length > 0 && !before.endsWith('\n');
+    const insertText = (needNewline ? '\n' : '') + tpl.text;
+
+    ta.value = before + insertText + after;
+    const cursorPos = start + (needNewline ? 1 : 0) + (selected ? tpl.text.length : tpl.offset);
+    ta.focus();
+    ta.setSelectionRange(cursorPos, cursorPos);
+    autoSave();
   }
 
   // 編輯器與 Markdown 預覽切換
