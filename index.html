@@ -515,8 +515,29 @@
     return html;
   }
 
+  // 將 Markdown 符號清除或轉為適合首頁預覽卡片的乾淨樣式
+  function stripMarkdownSyntax(str) {
+    return (str || '')
+      .replace(/```[\s\S]*?```/g, ' [程式碼] ')      // 區塊程式碼
+      .replace(/^#{1,6}\s+/gm, '')                  // 標題 #
+      .replace(/^>\s+/gm, '')                       // 引用 >
+      .replace(/^\s*[-*+]\s+\[[ xX]\]\s+/gm, '☐ ')  // 待辦核取方塊
+      .replace(/^\s*[-*+]\s+/gm, '• ')              // 清單 -
+      .replace(/^\s*\d+\.\s+/gm, '')                // 編號清單
+      .replace(/\|?[\s:-]+\|[\s:-]+/g, ' ')         // 表格分隔線
+      .replace(/\|/g, ' ')                          // 表格直線
+      .replace(/!\[([^\]]*)\]\([^)]+\)/g, '[圖片]')  // 圖片
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')      // 連結只留文字
+      .replace(/\*\*([^*]+)\*\*/g, '$1')            // 粗體符號
+      .replace(/\*([^*]+)\*/g, '$1')                // 斜體符號
+      .replace(/~~([^~]+)~~/g, '$1')                // 刪除線符號
+      .replace(/`([^`]+)`/g, '$1')                  // 行內程式碼符號
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   function makeSnippet(content, keywords) {
-    const clean = (content || '').replace(/\s+/g, ' ').trim();
+    const clean = stripMarkdownSyntax(content);
     if (!clean) return '（無內文）';
     if (!keywords.length) return clean;
 
