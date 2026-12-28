@@ -473,6 +473,14 @@
     <div class="tag-editor" id="editorTagsContainer">
       <input id="newTagInput" placeholder="輸入標籤後按 Enter（例如：工作）" onkeydown="handleTagKeydown(event)" />
     </div>
+    <!-- 單篇內文搜尋列 -->
+    <div class="in-note-search">
+      <input id="inNoteSearchInput" type="search" placeholder="搜尋此篇筆記內容（支援簡繁／異體字）" oninput="runInNoteSearch()" />
+      <span id="inNoteMatchCount" class="match-count"></span>
+      <button type="button" onclick="navigateInNoteMatch(-1)" title="上一筆">▲</button>
+      <button type="button" onclick="navigateInNoteMatch(1)" title="下一筆">▼</button>
+      <button type="button" onclick="clearInNoteSearch()" title="清除">✕</button>
+    </div>
     <div id="vditorWrapper">
       <div id="vditor"></div>
       <textarea id="fallbackTextarea" placeholder="開始輸入筆記內容..." oninput="autoSaveFallback()"></textarea>
