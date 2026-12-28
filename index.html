@@ -419,6 +419,8 @@
   <div class="modal-header">
     <button onclick="closeEditor()">返回</button>
     <div style="display:flex; gap:6px; align-items:center;">
+      <button class="btn-icon" onclick="exportCurrentWord()" title="匯出此篇為 Word">Word</button>
+      <button class="btn-icon" onclick="exportCurrentNoteJson()" title="匯出此篇為 JSON">JSON</button>
       <button id="modalPinBtn" onclick="toggleEditorPin()" style="color:var(--text-secondary)">📌 釘選</button>
       <button id="modalDeleteBtn" onclick="deleteCurrentNote()" style="color:var(--danger); display:none;">刪除</button>
     </div>
@@ -917,7 +919,76 @@
     a.download = `繁中快搜筆記備份_${new Date().toISOString().slice(0,10)}.json`;
     a.click();
   }
+// 取得目前正在編輯的單篇筆記（並確保同步最新內容）
+  function getCurrentNoteForExport() {
+    const note = notes.find(n => n.id === editingId);
+    if (!note) return null;
+    if (vditorInstance && vditorReady) {
+      note.content = vditorInstance.getValue();
+    } else if (document.getElementById('fallbackTextarea').style.display === 'block') {
+      note.content = document.getElementById('fallbackTextarea').value;
+    }
+    note.title = document.getElementById('editTitle').value;
+    return note;
+  }
 
+  // 清除檔名不能使用的特殊符號
+  function sanitizeFileName(name) {
+    return (name || '未命名筆記').replace(/[\\/:*?"<>|]/g, '_').trim();
+  }
+
+  // 單篇匯出為 Word（.doc）
+  function exportCurrentWord() {
+    const note = getCurrentNoteForExport();
+    if (!note) return;
+
+    const title = escapeHtml(note.title || '未命名筆記');
+    const dateStr = formatDate(note.updatedAt);
+    const tagsStr = (note.tags || []).length ? `標籤：${(note.tags || []).map(t => '#' + escapeHtml(t)).join(' ')}` : '';
+    const contentHtml = escapeHtml(note.content || '').replace(/\n/g, '<br>');
+
+    const docHtml = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office"
+            xmlns:w="urn:schemas-microsoft-com:office:word"
+            xmlns="http://www.w3.org/TR/REC-html40">
+      <head>
+        <meta charset="utf-8">
+        <title>${title}</title>
+        <style>
+          body { font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; color: #1c1c1e; }
+        </style>
+      </head>
+      <body>
+        <h1 style="margin:0 0 6px; color:#1c1c1e; border-bottom:2px solid #007aff; padding-bottom:6px;">
+          ${note.isPinned ? '📌 ' : ''}${title}
+        </h1>
+        <p style="margin:0 0 16px; font-size:10pt; color:#666;">
+          更新時間：${dateStr}${tagsStr ? ' ｜ ' + tagsStr : ''}
+        </p>
+        <div style="font-size:11pt; line-height:1.6;">${contentHtml}</div>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${sanitizeFileName(note.title)}.doc`;
+    a.click();
+  }
+
+  // 單篇匯出為 JSON（方便單篇分享或日後匯回 App）
+  function exportCurrentNoteJson() {
+    const note = getCurrentNoteForExport();
+    if (!note) return;
+
+    // 用陣列 [note] 包起來，這樣就能直接相容原本的「匯入」功能
+    const blob = new Blob([JSON.stringify([note], null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${sanitizeFileName(note.title)}.json`;
+    a.click();
+  }
   function importNotes(e) {
     const file = e.target.files[0];
     if (!file) return;
