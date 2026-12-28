@@ -568,14 +568,25 @@
       min-height: 0;
       background: transparent !important;
     }
+    /* 將 Vditor 工具列整理為三排（藍色/紅色/黑色框） */
     .vditor-toolbar {
       background: var(--surface-2) !important;
       border: 1px solid var(--border) !important;
       border-radius: 8px !important;
-      padding: 2px 6px !important;
-      overflow-x: auto;
-      white-space: nowrap;
-      scrollbar-width: none;
+      display: flex !important;
+      flex-wrap: wrap !important;
+      align-items: center !important;
+      padding: 4px 6px !important;
+    }
+    .vditor-toolbar .vditor-toolbar__divider {
+      flex-basis: 100% !important;
+      height: 0 !important;
+      margin: 0 !important;
+      border: none !important;
+      visibility: hidden !important;
+    }
+    .vditor-toolbar .vditor-toolbar__item {
+      padding: 2px 4px !important;
     }
     .vditor-toolbar::-webkit-scrollbar { display: none; }
     .vditor-content {
@@ -1114,9 +1125,13 @@
       cache: { enable: false }, // 關閉 Vditor 內建快取，改用我們的 localStorage 統一管理
       placeholder: '輸入 # 變標題、**粗體**、- [ ] 待辦...',
       toolbar: [
-        'headings', 'bold', 'italic', 'strike', '|',
-        'list', 'ordered-list', 'check', '|',
-        'quote', 'code', 'inline-code', 'table', 'line', '|',
+        // 上排（藍色框）：標題、粗體、斜體、刪除線、無序清單、有序清單、待辦
+        'headings', 'bold', 'italic', 'strike', 'list', 'ordered-list', 'check',
+        '|',
+        // 中排（紅色框）：引言、程式碼區塊、行內程式碼、表格、分隔線
+        'quote', 'code', 'inline-code', 'table', 'line',
+        '|',
+        // 下排（黑色框）：復原、重做、編輯模式
         'undo', 'redo', 'edit-mode'
       ],
       value: initialContent || '',
