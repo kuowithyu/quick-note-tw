@@ -738,20 +738,15 @@
       <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
     </button>
     <div class="header-actions">
-      <button class="icon-action" onclick="exportCurrentWord()" title="匯出 Word" aria-label="匯出 Word">
+      <!-- 1. 分享（傳送給其他 Apps） -->
+      <button class="icon-action" onclick="shareCurrentNote()" title="分享筆記" aria-label="分享筆記">
         <svg viewBox="0 0 24 24">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-          <polyline points="14 2 14 8 20 8"></polyline>
-          <path d="M9 13l1.2 4 1.8-3 1.8 3 1.2-4"></path>
+          <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+          <polyline points="16 6 12 2 8 6"></polyline>
+          <line x1="12" y1="2" x2="12" y2="15"></line>
         </svg>
       </button>
-      <button class="icon-action" onclick="exportCurrentNoteJson()" title="匯出 JSON" aria-label="匯出 JSON">
-        <svg viewBox="0 0 24 24">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="7 10 12 15 17 10"></polyline>
-          <line x1="12" y1="15" x2="12" y2="3"></line>
-        </svg>
-      </button>
+      <!-- 2. 封存 -->
       <button id="modalArchiveBtn" class="icon-action" onclick="toggleEditorArchive()" title="封存" aria-label="封存">
         <svg viewBox="0 0 24 24">
           <polyline points="21 8 21 21 3 21 3 8"></polyline>
@@ -759,12 +754,30 @@
           <line x1="10" y1="12" x2="14" y2="12"></line>
         </svg>
       </button>
+      <!-- 3. 釘選 -->
       <button id="modalPinBtn" class="icon-action" onclick="toggleEditorPin()" title="釘選" aria-label="釘選">
         <svg viewBox="0 0 24 24">
           <path d="M12 17v5"></path>
           <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path>
         </svg>
       </button>
+      <!-- 4. 匯出 Word -->
+      <button class="icon-action" onclick="exportCurrentWord()" title="匯出 Word" aria-label="匯出 Word">
+        <svg viewBox="0 0 24 24">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <path d="M9 13l1.2 4 1.8-3 1.8 3 1.2-4"></path>
+        </svg>
+      </button>
+      <!-- 5. 匯出 JSON -->
+      <button class="icon-action" onclick="exportCurrentNoteJson()" title="匯出 JSON" aria-label="匯出 JSON">
+        <svg viewBox="0 0 24 24">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+      </button>
+      <!-- 6. 刪除 -->
       <button id="modalDeleteBtn" class="icon-action danger" onclick="deleteCurrentNote()" title="刪除" aria-label="刪除" style="display:none;">
         <svg viewBox="0 0 24 24">
           <polyline points="3 6 5 6 21 6"></polyline>
@@ -1598,6 +1611,35 @@
   // 清除檔名不能使用的特殊符號
   function sanitizeFileName(name) {
     return (name || '未命名筆記').replace(/[\\/:*?"<>|]/g, '_').trim();
+  }
+
+  // 分享目前這篇筆記（支援 iOS / Android 原生分享選單）
+  async function shareCurrentNote() {
+    const note = getCurrentNoteForExport();
+    if (!note) return;
+
+    const title = note.title || '未命名筆記';
+    const tagsStr = (note.tags || []).length ? `\n\n標籤：${(note.tags || []).map(t => '#' + t).join(' ')}` : '';
+    const shareText = `${title}\n\n${note.content || ''}${tagsStr}`.trim();
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: title,
+          text: shareText
+        });
+      } catch (err) {
+        // 使用者取消分享時不跳出錯誤提示
+      }
+    } else if (navigator.clipboard) {
+      // 電腦瀏覽器不支援原生分享選單時，自動複製到剪貼簿
+      try {
+        await navigator.clipboard.writeText(shareText);
+        alert('目前裝置不支援直接分享，已幫您將筆記內容複製到剪貼簿！');
+      } catch {
+        alert('複製失敗，請手動選取內容複製。');
+      }
+    }
   }
 
   // 單篇匯出為 Word（.doc）
