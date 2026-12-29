@@ -1851,8 +1851,9 @@
         firebase.initializeApp(firebaseConfig);
         db = firebase.firestore();
         db.settings({
-          experimentalForceLongPolling: true
-        });
+      experimentalForceLongPolling: true,
+      merge: true
+    });
       } else if (!db) {
         db = firebase.firestore();
       }
