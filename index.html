@@ -443,6 +443,56 @@
     }
     .modal.open { display: flex; }
 
+    /* 匯入方式選擇對話框 */
+    .import-dialog {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(0, 0, 0, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .import-dialog.open { display: flex; }
+    .import-dialog-card {
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 16px;
+      padding: 20px;
+      width: 100%;
+      max-width: 360px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+    }
+    .import-dialog-card h2 {
+      margin: 0 0 8px;
+      font-size: 17px;
+    }
+    .import-dialog-card p {
+      margin: 0 0 16px;
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--text-secondary);
+    }
+    .import-dialog-card .dialog-btn {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      margin-top: 8px;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .import-dialog-card .dialog-btn.primary {
+      background: var(--accent);
+      color: #fff;
+    }
+    .import-dialog-card .dialog-btn.danger {
+      color: var(--danger);
+    }
+
     .modal-header {
       display: flex;
       justify-content: space-between;
@@ -669,6 +719,17 @@
 
 <!-- 右下角浮動新增按鈕 -->
 <button class="fab-btn" onclick="openEditor()" title="新增筆記" aria-label="新增筆記">＋</button>
+
+<!-- 匯入方式選擇 -->
+<div id="importDialog" class="import-dialog">
+  <div class="import-dialog-card">
+    <h2>選擇匯入方式</h2>
+    <p id="importDialogText"></p>
+    <button class="dialog-btn primary" onclick="confirmImport('merge')">合併匯入（保留目前筆記）</button>
+    <button class="dialog-btn danger" onclick="confirmImport('replace')">完全取代（先自動備份目前筆記）</button>
+    <button class="dialog-btn" onclick="cancelImport()">取消</button>
+  </div>
+</div>
 
 <!-- 編輯器 -->
 <div id="editorModal" class="modal">
@@ -1591,6 +1652,34 @@
     a.download = `${sanitizeFileName(note.title)}.json`;
     a.click();
   }
+  // 安全匯入：先讓使用者選擇合併或取代，避免單篇 JSON 洗掉全部筆記
+  let pendingImportNotes = null;
+
+  function normalizeImportedNote(n) {
+    if (!n || typeof n !== 'object' || Array.isArray(n)) return null;
+    if (typeof n.title !== 'string' && typeof n.content !== 'string') return null;
+    return {
+      ...n,
+      id: (typeof n.id === 'string' && n.id) ? n.id : (Date.now().toString() + Math.random().toString(36).slice(2, 8)),
+      title: typeof n.title === 'string' ? n.title : '',
+      content: typeof n.content === 'string' ? n.content : '',
+      tags: Array.isArray(n.tags) ? n.tags.filter(t => typeof t === 'string') : [],
+      isPinned: !!n.isPinned,
+      isArchived: !!n.isArchived,
+      isDeleted: !!n.isDeleted,
+      updatedAt: (typeof n.updatedAt === 'number' && n.updatedAt > 0) ? n.updatedAt : Date.now()
+    };
+  }
+
+  function downloadNotesBackup(fileName) {
+    const blob = new Blob([JSON.stringify(notes, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
   function importNotes(e) {
     const file = e.target.files[0];
     if (!file) return;
@@ -1598,18 +1687,65 @@
     reader.onload = () => {
       try {
         const imported = JSON.parse(reader.result);
-        if (Array.isArray(imported)) {
-          notes = imported;
-          saveToStorage();
-          render();
-          alert(`成功匯入 ${notes.length} 則筆記！`);
+        if (!Array.isArray(imported)) throw new Error('not an array');
+        const valid = imported.map(normalizeImportedNote).filter(Boolean);
+        if (!valid.length) {
+          alert('這個檔案裡沒有可匯入的筆記，未做任何變更。');
+          return;
         }
+        pendingImportNotes = valid;
+        document.getElementById('importDialogText').textContent =
+          `檔案裡有 ${valid.length} 則筆記，目前有 ${notes.length} 則。` +
+          '「合併」會把檔案的筆記加入，同一則以較新的為準，其他筆記不動；' +
+          '「完全取代」會清掉目前全部筆記，換成檔案的內容（取代前會先自動下載一份目前的備份）。';
+        document.getElementById('importDialog').classList.add('open');
       } catch {
-        alert('檔案格式錯誤，請選擇正確的 JSON 備份檔。');
+        alert('檔案格式錯誤，請選擇正確的 JSON 備份檔。未做任何變更。');
       }
     };
     reader.readAsText(file);
     e.target.value = '';
+  }
+
+  function cancelImport() {
+    pendingImportNotes = null;
+    document.getElementById('importDialog').classList.remove('open');
+  }
+
+  function confirmImport(mode) {
+    const imported = pendingImportNotes;
+    cancelImport();
+    if (!imported) return;
+
+    if (mode === 'replace') {
+      // 取代前先自動備份目前全部筆記
+      downloadNotesBackup(`記不可失匯入前備份_${new Date().toISOString().slice(0,10)}.json`);
+      notes = imported;
+      saveToStorage();
+      render();
+      alert(`已完全取代為檔案裡的 ${notes.length} 則筆記。\n取代前的備份已自動下載，萬一後悔可再匯入那份備份還原。`);
+      return;
+    }
+
+    // 合併：同一則（相同 id）以較新的為準，其餘全部保留
+    const byId = new Map(notes.map(n => [n.id, n]));
+    let added = 0, updated = 0, kept = 0;
+    imported.forEach(n => {
+      const existing = byId.get(n.id);
+      if (!existing) {
+        byId.set(n.id, n);
+        added++;
+      } else if (n.updatedAt > (existing.updatedAt || 0)) {
+        byId.set(n.id, n);
+        updated++;
+      } else {
+        kept++;
+      }
+    });
+    notes = Array.from(byId.values());
+    saveToStorage();
+    render();
+    alert(`合併完成：新增 ${added} 則、更新 ${updated} 則、保留較新版本 ${kept} 則。\n目前共 ${notes.length} 則筆記。`);
   }
 
   render();
