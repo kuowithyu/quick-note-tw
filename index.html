@@ -667,6 +667,9 @@
       font-family: inherit;
     }
   </style>
+  <!-- Firebase Firestore SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 </head>
 <body>
 
@@ -681,6 +684,9 @@
       <button id="clearSearchBtn" class="clear-btn" onclick="clearSearch()">✕</button>
     </div>
     <div class="actions">
+      <button id="syncStatusBtn" class="icon-action" onclick="openSyncConfig()" title="Firebase 雲端同步設定" aria-label="雲端同步">
+        <svg viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
+      </button>
       <button class="icon-action" onclick="exportNotes()" title="匯出全部 JSON" aria-label="匯出全部 JSON">
         <svg viewBox="0 0 24 24">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -954,6 +960,7 @@
 
   function saveToStorage() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+    if (typeof pushNotesToFirebase === 'function') pushNotesToFirebase();
   }
 
   function formatDate(ts) {
@@ -1791,6 +1798,102 @@
   }
 
   render();
+
+  // === Google Firebase (Firestore) 即時雙向同步 ===
+  const firebaseConfig = {
+    apiKey: "AIzaSyBUNttRErCkhNp_3oDQVe5X8iDkH0iJ_Kc",
+    authDomain: "quick-note-tw.firebaseapp.com",
+    projectId: "quick-note-tw",
+    storageBucket: "quick-note-tw.firebasestorage.app",
+    messagingSenderId: "1071047510387",
+    appId: "1:1071047510387:web:9c8e4f9d63c1cb0c2ba4a8"
+  };
+  let db = null;
+  let syncKey = localStorage.getItem('quick_note_sync_key') || '';
+  let syncUnsubscribe = null;
+  let pushTimer = null;
+  let isRemoteUpdating = false;
+
+  function updateSyncIconState(state) {
+    const btn = document.getElementById('syncStatusBtn');
+    if (!btn) return;
+    if (state === 'connected') {
+      btn.style.color = '#2f9e44';
+      btn.title = 'Firebase 雲端已同步（同步金鑰：' + syncKey + '）';
+    } else if (state === 'syncing') {
+      btn.style.color = '#f59f00';
+      btn.title = '正在與雲端同步...';
+    } else {
+      btn.style.color = 'var(--text-secondary)';
+      btn.title = 'Firebase 雲端同步設定（點擊設定）';
+    }
+  }
+
+  function openSyncConfig() {
+    const input = prompt('【Firebase 雲端即時同步】\n\n請輸入你的「同步金鑰 / 通行密語」（例如：my-secret-note-2026）。\n在手機與電腦輸入相同的金鑰，筆記就會自動即時雙向同步！\n\n（若要停用同步，請將內容清空並按確定）', syncKey);
+    if (input === null) return;
+    syncKey = input.trim();
+    if (syncKey) {
+      localStorage.setItem('quick_note_sync_key', syncKey);
+      alert('已設定同步金鑰：' + syncKey + '\n正在連線至 Firebase...');
+    } else {
+      localStorage.removeItem('quick_note_sync_key');
+      alert('已停用雲端同步。');
+    }
+    initFirebase();
+  }
+
+  function initFirebase() {
+    if (syncUnsubscribe) { syncUnsubscribe(); syncUnsubscribe = null; }
+    if (!syncKey) { updateSyncIconState('off'); return; }
+    try {
+      if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+      db = firebase.firestore();
+      updateSyncIconState('syncing');
+      syncUnsubscribe = db.collection('users').doc(syncKey).onSnapshot(doc => {
+        if (doc.exists && doc.data().notes) {
+          const remoteNotes = doc.data().notes;
+          if (JSON.stringify(remoteNotes) !== JSON.stringify(notes)) {
+            isRemoteUpdating = true;
+            notes = remoteNotes;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+            render();
+            isRemoteUpdating = false;
+          }
+        } else {
+          pushNotesToFirebase(true);
+        }
+        updateSyncIconState('connected');
+      }, err => {
+        console.error('Firebase 監聽失敗：', err);
+        updateSyncIconState('off');
+      });
+    } catch (e) {
+      console.error('Firebase 初始化失敗：', e);
+      updateSyncIconState('off');
+    }
+  }
+
+  function pushNotesToFirebase(immediate = false) {
+    if (!db || !syncKey || isRemoteUpdating) return;
+    if (pushTimer) clearTimeout(pushTimer);
+    const doPush = () => {
+      updateSyncIconState('syncing');
+      db.collection('users').doc(syncKey).set({
+        notes: notes,
+        updatedAt: Date.now()
+      }).then(() => {
+        updateSyncIconState('connected');
+      }).catch(err => {
+        console.error('上傳失敗：', err);
+        updateSyncIconState('off');
+      });
+    };
+    if (immediate) doPush();
+    else pushTimer = setTimeout(doPush, 800);
+  }
+
+  initFirebase();
 </script>
 </body>
 </html>
