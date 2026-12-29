@@ -670,6 +670,7 @@
   <!-- Firebase Firestore SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 </head>
 <body>
 
@@ -684,7 +685,7 @@
       <button id="clearSearchBtn" class="clear-btn" onclick="clearSearch()">✕</button>
     </div>
     <div class="actions">
-      <button id="syncStatusBtn" class="icon-action" onclick="openSyncConfig()" title="Firebase 雲端同步設定" aria-label="雲端同步">
+      <button id="syncStatusBtn" class="icon-action" onclick="toggleGoogleSync()" title="Google 帳號雲端同步（點擊登入）" aria-label="雲端同步">
         <svg viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
       </button>
       <button class="icon-action" onclick="exportNotes()" title="匯出全部 JSON" aria-label="匯出全部 JSON">
@@ -1810,7 +1811,9 @@
     measurementId: "G-F9QFPDY7Y7"
   };
   let db = null;
-  let syncKey = localStorage.getItem('quick_note_sync_key') || '';
+  let auth = null;
+  let currentUser = null;
+  let syncKey = '';
   let syncUnsubscribe = null;
   let pushTimer = null;
   let isRemoteUpdating = false;
@@ -1820,59 +1823,83 @@
     if (!btn) return;
     if (state === 'connected') {
       btn.style.color = '#2f9e44';
-      btn.title = 'Firebase 雲端已同步（同步金鑰：' + syncKey + '）';
+      btn.title = '雲端已同步（' + (currentUser ? currentUser.email : '') + '，點擊可登出）';
     } else if (state === 'syncing') {
       btn.style.color = '#f59f00';
       btn.title = '正在與雲端同步...';
     } else {
       btn.style.color = 'var(--text-secondary)';
-      btn.title = 'Firebase 雲端同步設定（點擊設定）';
+      btn.title = 'Google 帳號雲端同步（點擊登入）';
     }
   }
 
-  function openSyncConfig() {
-    const input = prompt('【Firebase 雲端即時同步】\n\n請輸入你的「同步金鑰 / 通行密語」（例如：my-secret-note-2026）。\n在手機與電腦輸入相同的金鑰，筆記就會自動即時雙向同步！\n\n（若要停用同步，請將內容清空並按確定）', syncKey);
-    if (input === null) return;
-    syncKey = input.trim();
-    if (syncKey) {
-      localStorage.setItem('quick_note_sync_key', syncKey);
-      alert('已設定同步金鑰：' + syncKey + '\n正在連線至 Firebase...');
+  function toggleGoogleSync() {
+    if (!auth) initFirebase();
+    if (!auth) return;
+    if (currentUser) {
+      if (confirm('目前已登入：' + currentUser.email + '\n確定要登出雲端同步嗎？')) {
+        auth.signOut();
+      }
     } else {
-      localStorage.removeItem('quick_note_sync_key');
-      alert('已停用雲端同步。');
+      const provider = new firebase.auth.GoogleAuthProvider();
+      auth.signInWithPopup(provider).catch(err => {
+        // iPhone Safari 有時擋彈出視窗，改用跳轉方式登入
+        if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/cancelled-popup-request' || err.code === 'auth/operation-not-supported-in-this-environment')) {
+          auth.signInWithRedirect(provider);
+          return;
+        }
+        if (err && err.code === 'auth/popup-closed-by-user') return;
+        console.error('Google 登入失敗:', err);
+        alert('登入失敗：' + err.message);
+      });
     }
-    initFirebase();
   }
 
   function initFirebase() {
-    if (syncUnsubscribe) { syncUnsubscribe(); syncUnsubscribe = null; }
-    if (!syncKey) { updateSyncIconState('off'); return; }
     try {
-if (!firebase.apps.length) {
+      if (!firebase.apps.length) {
         firebase.initializeApp(firebaseConfig);
       }
       db = firebase.firestore();
-      updateSyncIconState('syncing');
-      syncUnsubscribe = db.collection('users').doc(syncKey).onSnapshot(doc => {
-        if (doc.exists && doc.data().notes) {
-          const remoteNotes = doc.data().notes;
-          if (JSON.stringify(remoteNotes) !== JSON.stringify(notes)) {
-            isRemoteUpdating = true;
-            notes = remoteNotes;
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
-            render();
-            isRemoteUpdating = false;
-          }
-        } else {
-          pushNotesToFirebase(true);
+      auth = firebase.auth();
+
+      // 監聽 Google 登入狀態
+      auth.onAuthStateChanged(user => {
+        if (syncUnsubscribe) { syncUnsubscribe(); syncUnsubscribe = null; }
+        currentUser = user;
+
+        if (!user) {
+          syncKey = '';
+          updateSyncIconState('off');
+          return;
         }
-        updateSyncIconState('connected');
-      }, err => {
-        console.error('Firebase 監聽失敗：', err);
-        updateSyncIconState('off');
+
+        // 登入成功後，用 Google 的 user.uid 取代原本的同步金鑰
+        syncKey = user.uid;
+        updateSyncIconState('syncing');
+
+        syncUnsubscribe = db.collection('users').doc(user.uid).onSnapshot(doc => {
+          if (doc.exists && doc.data().notes) {
+            const remoteNotes = doc.data().notes;
+            if (JSON.stringify(remoteNotes) !== JSON.stringify(notes)) {
+              isRemoteUpdating = true;
+              notes = remoteNotes;
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+              render();
+              isRemoteUpdating = false;
+            }
+          } else {
+            // 第一次登入時，把目前裝置上的筆記自動上傳到你的 Google 帳號底下
+            pushNotesToFirebase(true);
+          }
+          updateSyncIconState('connected');
+        }, err => {
+          console.error('Firestore 監聽失敗:', err);
+          updateSyncIconState('off');
+        });
       });
-    } catch (e) {
-      console.error('Firebase 初始化失敗：', e);
+    } catch (err) {
+      console.error('Firebase 初始化失敗:', err);
       updateSyncIconState('off');
     }
   }
