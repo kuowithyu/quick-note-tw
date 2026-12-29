@@ -1847,16 +1847,10 @@
     if (syncUnsubscribe) { syncUnsubscribe(); syncUnsubscribe = null; }
     if (!syncKey) { updateSyncIconState('off'); return; }
     try {
-   if (!firebase.apps.length) {
+if (!firebase.apps.length) {
         firebase.initializeApp(firebaseConfig);
-        db = firebase.firestore();
-        db.settings({
-      experimentalForceLongPolling: true,
-      merge: true
-    });
-      } else if (!db) {
-        db = firebase.firestore();
       }
+      db = firebase.firestore();
       updateSyncIconState('syncing');
       syncUnsubscribe = db.collection('users').doc(syncKey).onSnapshot(doc => {
         if (doc.exists && doc.data().notes) {
