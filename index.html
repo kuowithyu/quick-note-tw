@@ -585,6 +585,30 @@
       flex: 1;
     }
 
+    /* 現有標籤建議（點標籤欄時出現在下方） */
+    .tag-suggestions {
+      display: none;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px 0 4px;
+      max-height: 120px;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .tag-suggestions.show { display: flex; }
+    .tag-suggestion-chip {
+      font-size: 13px;
+      padding: 4px 10px;
+      border-radius: 14px;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .tag-suggestion-chip:active { background: var(--border); }
+
     .edit-tag-chip {
       display: inline-flex;
       align-items: center;
@@ -801,9 +825,10 @@
     <div class="tag-editor" id="editorTagsContainer">
       <input id="newTagInput" placeholder="輸入標籤後按 Enter（例如：工作）" onkeydown="handleTagKeydown(event)" />
     </div>
+    <div id="tagSuggestions" class="tag-suggestions"></div>
     <!-- 單篇內文搜尋列 -->
     <div class="in-note-search">
-      <input id="inNoteSearchInput" type="search" placeholder="搜尋此篇筆記內容（支援簡繁／異體字）" oninput="runInNoteSearch()" />
+      <input id="inNoteSearchInput" type="search" placeholder="搜尋此篇筆記" oninput="runInNoteSearch()" />
       <span id="inNoteMatchCount" class="match-count"></span>
       <button type="button" onclick="navigateInNoteMatch(-1)" title="上一筆">▲</button>
       <button type="button" onclick="navigateInNoteMatch(1)" title="下一筆">▼</button>
@@ -1519,21 +1544,72 @@
     });
   }
 
+  function addTagToCurrentNote(tag) {
+    const note = notes.find(n => n.id === editingId);
+    if (tag && note && !(note.tags || []).includes(tag)) {
+      note.tags = [...(note.tags || []), tag];
+      note.updatedAt = Date.now();
+      saveToStorage();
+      renderEditorTags(note.tags);
+    }
+  }
+
   function handleTagKeydown(e) {
     if (e.key === 'Enter') {
       e.preventDefault();
-      const input = e.target;
-      const val = input.value.trim();
-      const note = notes.find(n => n.id === editingId);
-      if (val && note && !(note.tags || []).includes(val)) {
-        note.tags = [...(note.tags || []), val];
-        note.updatedAt = Date.now();
-        saveToStorage();
-        renderEditorTags(note.tags);
-      }
-      input.value = '';
+      addTagToCurrentNote(e.target.value.trim());
+      e.target.value = '';
+      renderTagSuggestions();
     }
   }
+
+  // 現有標籤建議：點進標籤欄時，下方出現可點選的現有標籤
+  function renderTagSuggestions() {
+    const input = document.getElementById('newTagInput');
+    const box = document.getElementById('tagSuggestions');
+    const currentNote = notes.find(n => n.id === editingId);
+    const currentTags = new Set(currentNote?.tags || []);
+    const keyword = (input.value || '').trim().toLowerCase();
+
+    const allTags = new Set();
+    notes.forEach(n => {
+      if (n.isDeleted) return;
+      (n.tags || []).forEach(t => {
+        if (!currentTags.has(t)) allTags.add(t);
+      });
+    });
+
+    const filtered = Array.from(allTags).filter(t =>
+      !keyword || t.toLowerCase().includes(keyword)
+    );
+
+    if (!filtered.length) {
+      box.classList.remove('show');
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = filtered
+      .map(t => `<span class="tag-suggestion-chip" data-tag="${escapeHtml(t)}"># ${escapeHtml(t)}</span>`)
+      .join('');
+    box.classList.add('show');
+  }
+
+  (function initTagSuggestions() {
+    const input = document.getElementById('newTagInput');
+    const box = document.getElementById('tagSuggestions');
+    input.addEventListener('focus', renderTagSuggestions);
+    input.addEventListener('input', renderTagSuggestions);
+    input.addEventListener('blur', () => box.classList.remove('show'));
+    // 用 pointerdown 避免 iOS blur 搶先隱藏而點不到
+    box.addEventListener('pointerdown', (e) => {
+      const chip = e.target.closest('.tag-suggestion-chip');
+      if (!chip) return;
+      e.preventDefault();
+      addTagToCurrentNote(chip.dataset.tag);
+      input.value = '';
+      renderTagSuggestions();
+    });
+  })();
 
   function removeTag(tag) {
     const note = notes.find(n => n.id === editingId);
