@@ -1879,9 +1879,35 @@
         updateSyncIconState('syncing');
 
         syncUnsubscribe = db.collection('users').doc(user.uid).onSnapshot(doc => {
+          // 這台裝置是否已與這個帳號同步過（首次同步先合併，避免雲端覆蓋本地）
+          const syncedUids = JSON.parse(localStorage.getItem('quick_note_synced_uids') || '[]');
+          const isFirstSyncOnThisDevice = !syncedUids.includes(user.uid);
+          const markSynced = () => {
+            if (!syncedUids.includes(user.uid)) {
+              syncedUids.push(user.uid);
+              localStorage.setItem('quick_note_synced_uids', JSON.stringify(syncedUids));
+            }
+          };
+
           if (doc.exists && doc.data().notes) {
             const remoteNotes = doc.data().notes;
-            if (JSON.stringify(remoteNotes) !== JSON.stringify(notes)) {
+            if (isFirstSyncOnThisDevice) {
+              // 首次同步：本地與雲端逐則合併（同一則以較新的為準），再上傳合併結果
+              const validRemote = (Array.isArray(remoteNotes) ? remoteNotes : [])
+                .map(normalizeImportedNote).filter(Boolean);
+              const byId = new Map(validRemote.map(n => [n.id, n]));
+              notes.forEach(n => {
+                const existing = byId.get(n.id);
+                if (!existing || (n.updatedAt || 0) > (existing.updatedAt || 0)) {
+                  byId.set(n.id, n);
+                }
+              });
+              notes = Array.from(byId.values());
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+              render();
+              markSynced();
+              pushNotesToFirebase(true);
+            } else if (JSON.stringify(remoteNotes) !== JSON.stringify(notes)) {
               isRemoteUpdating = true;
               notes = remoteNotes;
               localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
@@ -1889,7 +1915,8 @@
               isRemoteUpdating = false;
             }
           } else {
-            // 第一次登入時，把目前裝置上的筆記自動上傳到你的 Google 帳號底下
+            // 雲端尚無筆記：把目前裝置上的筆記自動上傳到你的 Google 帳號底下
+            markSynced();
             pushNotesToFirebase(true);
           }
           updateSyncIconState('connected');
