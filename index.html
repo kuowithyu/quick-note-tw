@@ -585,29 +585,50 @@
       flex: 1;
     }
 
-    /* 現有標籤建議（點標籤欄時出現在下方） */
+    /* 標籤欄外層定位容器 */
+    .tag-editor-wrap {
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    /* 現有標籤建議（懸浮下拉選單，不推擠下方編輯區） */
     .tag-suggestions {
       display: none;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding: 8px 0 4px;
-      max-height: 120px;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      flex-direction: column;
+      gap: 2px;
+      margin-top: 4px;
+      padding: 6px;
+      max-height: 180px;
       overflow-y: auto;
-      flex-shrink: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
     }
     .tag-suggestions.show { display: flex; }
     .tag-suggestion-chip {
-      font-size: 13px;
-      padding: 4px 10px;
-      border-radius: 14px;
-      background: var(--surface-2);
+      display: block;
+      width: 100%;
+      text-align: left;
+      font-size: 14px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: transparent;
       color: var(--text);
-      border: 1px solid var(--border);
+      border: none;
       cursor: pointer;
       user-select: none;
       -webkit-user-select: none;
     }
-    .tag-suggestion-chip:active { background: var(--border); }
+    .tag-suggestion-chip:hover,
+    .tag-suggestion-chip:active {
+      background: var(--surface-2);
+    }
 
     .edit-tag-chip {
       display: inline-flex;
@@ -822,10 +843,12 @@
   </div>
   <div class="modal-body">
     <input id="editTitle" class="title-input" placeholder="標題" oninput="autoSaveTitle()" />
-    <div class="tag-editor" id="editorTagsContainer">
-      <input id="newTagInput" placeholder="輸入標籤後按 Enter（例如：工作）" onkeydown="handleTagKeydown(event)" />
+    <div class="tag-editor-wrap">
+      <div class="tag-editor" id="editorTagsContainer">
+        <input id="newTagInput" placeholder="輸入標籤後按 Enter（例如：工作）" onkeydown="handleTagKeydown(event)" />
+      </div>
+      <div id="tagSuggestions" class="tag-suggestions"></div>
     </div>
-    <div id="tagSuggestions" class="tag-suggestions"></div>
     <!-- 單篇內文搜尋列 -->
     <div class="in-note-search">
       <input id="inNoteSearchInput" type="search" placeholder="搜尋此篇筆記" oninput="runInNoteSearch()" />
@@ -1170,7 +1193,6 @@
       alert('此筆記已封存，無法直接刪除。\n請先將它「移出封存」後再刪除。');
       return;
     }
-    if (!confirm('要將這則筆記移到「垃圾桶」嗎？\n（誤刪可隨時從垃圾桶還原）')) return;
     note.isDeleted = true;
     note.isPinned = false;
     note.deletedAt = Date.now();
@@ -1520,7 +1542,6 @@
       if (!confirm('確定要「永久刪除」這則筆記嗎？刪除後將無法復原！')) return;
       notes = notes.filter(n => n.id !== editingId);
     } else {
-      if (!confirm('要將這則筆記移到「垃圾桶」嗎？\n（誤刪可隨時從垃圾桶還原）')) return;
       note.isDeleted = true;
       note.isPinned = false;
       note.deletedAt = Date.now();
