@@ -436,10 +436,12 @@
     .modal {
       position: fixed;
       inset: 0;
+      height: 100dvh;
       z-index: 50;
       background: var(--surface);
       display: none;
       flex-direction: column;
+      overflow: hidden;
     }
     .modal.open { display: flex; }
 
@@ -665,6 +667,9 @@
     }
     /* 將 Vditor 工具列整理為三排（藍色/紅色/黑色框） */
     .vditor-toolbar {
+      position: relative !important;
+      z-index: 10 !important;
+      flex-shrink: 0 !important;
       background: var(--surface-2) !important;
       border: 1px solid var(--border) !important;
       border-radius: 8px !important;
@@ -685,8 +690,11 @@
     }
     .vditor-toolbar::-webkit-scrollbar { display: none; }
     .vditor-content {
-      flex: 1;
-      min-height: 0;
+      flex: 1 !important;
+      min-height: 0 !important;
+      overflow-y: auto !important;
+      -webkit-overflow-scrolling: touch !important;
+      position: relative !important;
       background: transparent !important;
     }
     .vditor-ir pre.vditor-reset {
