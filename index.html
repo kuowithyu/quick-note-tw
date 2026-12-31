@@ -693,8 +693,28 @@
       background: transparent !important;
       padding: 12px 2px 40px !important;
       font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif !important;
-      font-size: 16px !important;
-      line-height: 1.7 !important;
+      font-size: 15.5px !important;
+      line-height: 1.5 !important;
+    }
+    .vditor-ir .vditor-reset p {
+      margin: 0 0 0.5em 0 !important;
+      line-height: 1.5 !important;
+    }
+    .vditor-ir .vditor-reset ul,
+    .vditor-ir .vditor-reset ol {
+      margin: 0.2em 0 0.5em 0 !important;
+      padding-left: 1.4em !important;
+    }
+    .vditor-ir .vditor-reset li {
+      margin: 0.15em 0 !important;
+      line-height: 1.5 !important;
+    }
+    .vditor-ir .vditor-reset h1,
+    .vditor-ir .vditor-reset h2,
+    .vditor-ir .vditor-reset h3,
+    .vditor-ir .vditor-reset h4 {
+      margin: 0.65em 0 0.3em 0 !important;
+      line-height: 1.35 !important;
     }
 
     /* 離線備援純文字框 */
@@ -1255,7 +1275,7 @@
       placeholder: '輸入 # 變標題、**粗體**、- [ ] 待辦...',
       toolbar: [
         // 上排（藍色框）：標題、粗體、斜體、刪除線、無序清單、有序清單、待辦
-        'headings', 'bold', 'italic', 'strike', 'list', 'ordered-list', 'check',
+        'headings', 'bold', 'italic', 'strike', 'list', 'ordered-list', 'check', 'outdent', 'indent',
         '|',
         // 中排（紅色框）：引言、程式碼區塊、行內程式碼、表格、分隔線
         'quote', 'code', 'inline-code', 'table', 'line',
@@ -1278,6 +1298,7 @@
             vditorInstance.setValue(currentNote.content || '');
           }
         }
+        initListBackspaceFix();
       },
       input: (value) => {
         const note = notes.find(n => n.id === editingId);
@@ -1287,6 +1308,64 @@
         saveToStorage();
       }
     });
+  }
+
+  // 空白清單項目按 Backspace：取消清單格式，游標留在原行最前面（不跳到上一項末端）
+  function initListBackspaceFix() {
+    const irRoot = document.querySelector('#vditor .vditor-ir pre.vditor-reset');
+    if (!irRoot || irRoot.dataset.backspaceFix) return;
+    irRoot.dataset.backspaceFix = '1';
+    irRoot.addEventListener('keydown', (e) => {
+      if (e.key !== 'Backspace' || e.isComposing) return;
+      const sel = window.getSelection();
+      if (!sel || !sel.isCollapsed || !sel.rangeCount) return;
+      const anchor = sel.anchorNode;
+      const el = anchor && anchor.nodeType === 3 ? anchor.parentNode : anchor;
+      const li = el && el.closest ? el.closest('li') : null;
+      if (!li) return;
+      const text = (li.textContent || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+      if (text) return;
+      const list = li.parentNode;
+      if (!list) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const p = document.createElement('p');
+      p.innerHTML = '<br>';
+      const siblings = Array.from(list.children).filter(n => n.tagName === 'LI');
+      if (siblings.length === 1) {
+        list.replaceWith(p);
+      } else {
+        const following = [];
+        let next = li.nextElementSibling;
+        while (next) {
+          const cur = next;
+          next = next.nextElementSibling;
+          if (cur.tagName === 'LI') following.push(cur);
+        }
+        li.remove();
+        if (following.length) {
+          const newList = list.cloneNode(false);
+          following.forEach(item => newList.appendChild(item));
+          list.after(p, newList);
+        } else {
+          list.after(p);
+        }
+      }
+
+      const range = document.createRange();
+      range.setStart(p, 0);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+
+      const note = notes.find(n => n.id === editingId);
+      if (note && vditorInstance) {
+        note.content = vditorInstance.getValue();
+        note.updatedAt = Date.now();
+        saveToStorage();
+      }
+    }, true);
   }
 
   function openEditor(id = null) {
