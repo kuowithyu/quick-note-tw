@@ -1268,7 +1268,15 @@
         vditorReady = true;
         const currentNote = notes.find(n => n.id === editingId);
         if (currentNote) {
-          vditorInstance.setValue(currentNote.content || '');
+          const currentVal = vditorInstance.getValue();
+          if (currentVal && currentVal.trim() && currentVal !== currentNote.content) {
+            // 使用者已在編輯器載入期間打字：保留輸入並立刻存檔，不要覆蓋
+            currentNote.content = currentVal;
+            currentNote.updatedAt = Date.now();
+            saveToStorage();
+          } else if (!currentVal || !currentVal.trim()) {
+            vditorInstance.setValue(currentNote.content || '');
+          }
         }
       },
       input: (value) => {
@@ -1444,9 +1452,16 @@
     clearInNoteSearch();
     const note = notes.find(n => n.id === editingId);
     if (note) {
-      // 關閉前再同步一次最新內容
-      if (vditorInstance && vditorReady) {
-        note.content = vditorInstance.getValue();
+      // 關閉前再同步一次最新內容（編輯器未就緒也要抓，避免第一筆輸入遺失）
+      if (vditorInstance && typeof vditorInstance.getValue === 'function') {
+        try {
+          const val = vditorInstance.getValue();
+          if (val || note.content === '') note.content = val;
+        } catch (e) {
+          // 編輯器尚未就緒時改抓畫面文字（僅在筆記尚無內容時，避免誤抓格式文字）
+          const domText = document.getElementById('vditor')?.innerText?.trim();
+          if (domText && !note.content.trim()) note.content = domText;
+        }
       } else if (document.getElementById('fallbackTextarea').style.display === 'block') {
         note.content = document.getElementById('fallbackTextarea').value;
       }
